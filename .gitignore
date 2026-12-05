@@ -5,3 +5,6 @@ xcuserdata/
 .DS_Store
 *.ipa
 *.dSYM.zip
+
+# Built APKs handed out from CI
+dist/
