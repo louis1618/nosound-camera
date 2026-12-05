@@ -506,11 +506,11 @@ private fun ScanReviewScreen(session: ScanSession) {
             }
             Spacer(Modifier.height(14.dp))
             GlassToolbar {
-                ToolbarIcon(Icons.Rounded.Crop, stringResource(R.string.scan_crop), enabled = current != null) {
+                ToolbarIcon(Icons.Rounded.Crop, stringResource(R.string.scan_crop), enabled = current?.ready == true) {
                     current?.let { session.adjustingNew = false; session.adjusting = it }
                 }
                 Spacer(Modifier.width(12.dp))
-                ToolbarIcon(Icons.Rounded.RotateRight, stringResource(R.string.rotate), enabled = current != null) {
+                ToolbarIcon(Icons.Rounded.RotateRight, stringResource(R.string.rotate), enabled = current?.ready == true) {
                     current?.let { session.rotate(it) }
                 }
                 Spacer(Modifier.width(12.dp))

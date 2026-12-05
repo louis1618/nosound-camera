@@ -139,20 +139,22 @@ WAIT=20 shot 32-live-text photo livetext-demo
 # Document scanner: live mode, then a synthetic page through corner editing, review and saving
 # (PDF to Documents/Silent Camera, pages to Pictures/Scans).
 WAIT=12 shot 27-scan scan
-WAIT=16 shot 28-scan-adjust scan scan-adjust
-WAIT=18 shot 29-scan-review scan scan-review
+WAIT=30 shot 28-scan-adjust scan scan-adjust
+# The hook opens the review once both sample pages are processed (slow on an emulator CPU).
+WAIT=75 shot 29-scan-review scan scan-review
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es mode scan --es ui scan-save >/dev/null
-sleep 14
+sleep 20
 adb exec-out screencap -p > "$OUT/30-scan-save.png" && echo "captured 30-scan-save"
-for i in $(seq 1 20); do
-  adb shell ls /sdcard/Pictures/Scans 2>/dev/null | grep -q jpg && break
+for i in $(seq 1 60); do
+  adb shell ls "/sdcard/Documents/Silent\ Camera" 2>/dev/null | grep -q pdf && break
   sleep 3
 done
 adb exec-out screencap -p > "$OUT/31-scan-saved.png" && echo "captured 31-scan-saved"
 mkdir -p "$OUT/scans"
 adb pull "/sdcard/Documents/Silent Camera/." "$OUT/scans" >/dev/null 2>&1 || adb pull "/sdcard/Download/Silent Camera/." "$OUT/scans" >/dev/null 2>&1 || true
 adb pull /sdcard/Pictures/Scans/. "$OUT/scans" >/dev/null 2>&1 || true
+adb shell content query --uri content://media/external/file --projection _display_name:relative_path:mime_type --where "mime_type='application/pdf'" > "$OUT/scans/pdf-query.txt" 2>&1 || true
 ls -l "$OUT/scans" || true
 
 mkdir -p "$OUT/dcim"; adb pull /sdcard/DCIM/Camera/. "$OUT/dcim" >/dev/null 2>&1 || true

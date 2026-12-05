@@ -102,6 +102,12 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
     var dial by remember { mutableStateOf(if (uiArg == "exposure") ActiveDial.EXPOSURE else ActiveDial.NONE) }
     // Test hooks for the document scanner (an emulator camera sees no paper).
     LaunchedEffect(uiArg) {
+        suspend fun awaitScanPages(n: Int) {
+            repeat(360) {
+                if (vm.scan.pages.size >= n && vm.scan.pages.all { it.result != null }) return
+                delay(500)
+            }
+        }
         when (uiArg) {
             "livetext-demo" -> {
                 delay(3000)
@@ -115,18 +121,19 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                 delay(2500)
                 vm.scan.addDemoPage(manual = false, variant = 0)
                 vm.scan.addDemoPage(manual = false, variant = 1)
-                delay(9000)
+                awaitScanPages(2)
                 vm.scan.reviewing = true
             }
             "scan-save" -> {
                 delay(2500)
                 vm.scan.addDemoPage(manual = false, variant = 0)
                 vm.scan.addDemoPage(manual = false, variant = 1)
-                delay(9000)
+                awaitScanPages(2)
                 vm.scan.showSave = true
                 delay(1500)
-                vm.scan.savePdf()
                 vm.scan.saveImages()
+                vm.scan.savePdf()
+                vm.scan.clear()
             }
         }
     }

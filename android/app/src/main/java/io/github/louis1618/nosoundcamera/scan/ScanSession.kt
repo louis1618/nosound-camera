@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -49,12 +51,15 @@ class ScanPage(
     val sourceW: Int,
     val sourceH: Int,
     quad: Quad,
-    val detected: Quad?,
     filter: ScanFilter,
     /** The lens focal length in pixels of the source image (0 = unknown), for the true page shape. */
     val focalPx: Float = 0f,
 ) {
     var quad by mutableStateOf(quad)
+    /** The page found on the full photo (null: none, or not looked for yet). */
+    var detected by mutableStateOf<Quad?>(null)
+    /** The original is on disk and the corners are final: it can be cropped and processed. */
+    var ready by mutableStateOf(false)
     var filter by mutableStateOf(filter)
     /** Clockwise quarter turns applied after flattening. */
     var turns by mutableIntStateOf(0)
@@ -63,6 +68,7 @@ class ScanPage(
     var resultW = 0
     var resultH = 0
     var thumb by mutableStateOf<ImageBitmap?>(null)
+    internal var prep: Job? = null
     internal var job: Job? = null
 }
 
@@ -92,6 +98,8 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
     var onMessage: ((String) -> Unit)? = null
 
     // Pages from an earlier run are not restored: start clean.
+    private val renderLock = Mutex()
+
     private val dir = File(app.cacheDir, "scan").apply {
         deleteRecursively()
         mkdirs()
@@ -156,23 +164,40 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
      */
     fun addCapture(photo: Bitmap, manual: Boolean, focalPerLongSide: Float = 0f) {
         val live = liveQuad
-        scope.launch {
-            val page = withContext(Dispatchers.Default) {
-                val id = System.nanoTime()
-                val file = File(dir, "src_$id.jpg")
-                val cap = 4000f / max(photo.width, photo.height)
-                val src = if (cap < 1f) Bitmap.createScaledBitmap(photo, (photo.width * cap).roundToInt(), (photo.height * cap).roundToInt(), true) else photo
-                file.outputStream().use { src.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-                val detected = detectStill(src) ?: live
-                val quad = detected ?: Quad(P(0.04f, 0.04f), P(0.96f, 0.04f), P(0.96f, 0.96f), P(0.04f, 0.96f))
-                val p = ScanPage(id, file, src.width, src.height, quad, detected, filter, focalPerLongSide * max(src.width, src.height))
-                if (src !== photo) src.recycle()
-                photo.recycle()
-                p
+        // The page joins the stack at once (with a thumbnail of the photo); detection, the
+        // corner editor and the clean-up follow in the background.
+        val id = System.nanoTime()
+        val cap = minOf(1f, 4000f / max(photo.width, photo.height))
+        val sw = (photo.width * cap).roundToInt()
+        val sh = (photo.height * cap).roundToInt()
+        val inset = Quad(P(0.04f, 0.04f), P(0.96f, 0.04f), P(0.96f, 0.96f), P(0.04f, 0.96f))
+        val page = ScanPage(id, File(dir, "src_$id.jpg"), sw, sh, live ?: inset, filter, focalPerLongSide * max(sw, sh))
+        pages += page
+        page.prep = scope.launch {
+            val quick = withContext(Dispatchers.Default) {
+                val k = 320f / max(photo.width, photo.height)
+                Bitmap.createScaledBitmap(photo, max(1, (photo.width * k).roundToInt()), max(1, (photo.height * k).roundToInt()), true)
             }
-            pages += page
+            if (page.thumb == null) page.thumb = quick.asImageBitmap()
+            val detected = withContext(Dispatchers.Default) {
+                // Keep only a detection-sized copy so queued captures do not hold full photos.
+                val small: Bitmap
+                try {
+                    val src = if (cap < 1f) Bitmap.createScaledBitmap(photo, sw, sh, true) else photo
+                    page.source.outputStream().use { src.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                    val k = 1600f / max(sw, sh)
+                    small = if (k < 1f) Bitmap.createScaledBitmap(src, max(1, (sw * k).roundToInt()), max(1, (sh * k).roundToInt()), true) else src.copy(Bitmap.Config.ARGB_8888, false)
+                    if (src !== photo) src.recycle()
+                } finally {
+                    photo.recycle()
+                }
+                try { detectStill(small) } finally { small.recycle() }
+            } ?: live
+            page.detected = detected
+            if (detected != null) page.quad = detected
+            page.ready = true
             process(page)
-            if (manual) {
+            if (manual && page in pages) {
                 adjustingNew = true
                 adjusting = page
             }
@@ -196,13 +221,19 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
 
     /** Flattens and cleans [page] in the background; the newest request wins. */
     fun process(page: ScanPage) {
+        // Before the original is saved there is nothing to process; preparation calls this
+        // again with whatever filter, corners and rotation the page has by then.
+        if (!page.ready) return
         page.job?.cancel()
         val quad = page.quad
         val filter = page.filter
         val turns = page.turns
         page.job = scope.launch {
+            // One page at a time: a 12 MP page needs a few hundred MB while it is processed.
             val out = withContext(Dispatchers.Default) {
-                runCatching { render(page, quad, filter, turns) }.onFailure { Log.w(TAG, "process failed", it) }.getOrNull()
+                renderLock.withLock {
+                    runCatching { render(page, quad, filter, turns) }.onFailure { Log.w(TAG, "process failed", it) }.getOrNull()
+                }
             } ?: return@launch
             val (file, size, thumb) = out
             page.resultW = size.first
@@ -256,6 +287,7 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
     }
 
     fun delete(page: ScanPage) {
+        page.prep?.cancel()
         page.job?.cancel()
         pages.remove(page)
         page.source.delete()
@@ -337,8 +369,9 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
 
     private suspend fun awaitResults(): List<ScanPage> {
         for (p in pages.toList()) {
+            p.prep?.join()
             p.job?.join()
-            if (p.result == null) {
+            if (p.result == null && p.ready && p in pages) {
                 process(p)
                 p.job?.join()
             }
