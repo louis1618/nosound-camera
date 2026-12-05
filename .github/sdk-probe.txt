@@ -1,13 +1,4 @@
-# framework|extended-regex  (printed with context by CI; used to verify exact API names)
-AVFoundation|ios\(27\.0\)
-AVFoundation|deliversPreviewSizedOutputBuffers|recommendedVideoSettingsForVideoCodecType
-AVFoundation|initWithLocalizedTitle|AVCaptureSlider :|- \(void\)setActionQueue
-AVFoundation|sessionControlsDidBecomeActive|sessionControlsWillEnterFullscreenAppearance|setControlsDelegate
-AVFoundation|videoRotationAngleForHorizonLevel|initWithDevice:\(AVCaptureDevice \*\)device previewLayer
-AVFoundation|displayVideoZoomFactorMultiplier|virtualDeviceSwitchOverVideoZoomFactors|secondaryNativeResolutionZoomFactors
-AVKit|initWithPrimary|initWithEventHandler|defaultSoundDisabled|AVCaptureEventPhase|@property.*phase|shouldPlaySound
-_AVKit_SwiftUI|onCameraCaptureEvent
-SwiftUICore|public struct Glass|func glassEffect|GlassEffectContainer|glassEffectID|glassEffectUnion|glassEffectTransition|GlassEffectTransition|public static var regular|public static var clear|public func tint|public func interactive
-LockedCameraCapture|public var sessionContentURL|LockedCameraCaptureManager|sessionContentUpdates|openApplication|func invalidate
-AppIntents|CameraCaptureIntent|cameraCaptureContext|AppContext
-WidgetKit|ControlWidgetButton|StaticControlConfiguration
+# framework|extended-regex  (printed by CI for API discovery)
+AVFoundation|lensAperture|setLensAperture|[Aa]pertureMode|supportedLensApertures|minLensAperture|maxLensAperture|ApertureControl
+AVFoundation|API_AVAILABLE\(.*ios\(27\.0\).*\)
+LockedCameraCapture|SessionContentUpdate|case initial|case added|case removed

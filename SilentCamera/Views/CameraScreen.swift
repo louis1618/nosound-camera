@@ -5,6 +5,7 @@ import SwiftUI
 struct CameraScreen: View {
     @State private var model = CameraModel()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.captureContext) private var captureContext
 
     @State private var dial: ActiveDial = .none
     @State private var showControls = false
@@ -334,7 +335,7 @@ struct CameraScreen: View {
         } else if !model.isRecording {
             ThumbnailButton(image: model.thumbnail, isVideo: model.thumbnailIsVideo, busy: model.pendingCaptures > 0,
                             orientation: model.orientation) {
-                showViewer = true
+                if captureContext.isLocked { captureContext.openApp?() } else { showViewer = true }
             }
             .transition(.scale.combined(with: .opacity))
         }

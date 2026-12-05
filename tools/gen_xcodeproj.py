@@ -60,16 +60,60 @@ APP_INFO = {
     "LD_RUNPATH_SEARCH_PATHS": "(\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"@executable_path/Frameworks\",\n\t\t\t\t)",
 }
 
-# name, product type, folders, bundle id suffix, extra settings, folder exceptions, embeds
+EXTENSION_COMMON = {
+    "SKIP_INSTALL": "YES",
+    "APPLICATION_EXTENSION_API_ONLY": "YES",
+    "LD_RUNPATH_SEARCH_PATHS": "(\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"@executable_path/Frameworks\",\n\t\t\t\t\t\"@executable_path/../../Frameworks\",\n\t\t\t\t)",
+    "PRODUCT_NAME": "\"$(TARGET_NAME)\"",
+}
+
+# name, product type, folders, bundle id, extra settings, folder exceptions, embeds
 TARGETS = [
     {
         "name": "SilentCamera",
         "type": "com.apple.product-type.application",
         "product": "SilentCamera.app",
         "file_type": "wrapper.application",
-        "folders": ["SilentCamera", "Shared"],
+        "folders": ["SilentCamera", "Shared", "SharedIntents"],
         "bundle": BUNDLE_PREFIX,
         "settings": dict(APP_INFO, **{"PRODUCT_NAME": "\"$(TARGET_NAME)\""}),
+        "exceptions": {},
+        "embeds": [
+            {"name": "SilentCameraCapture", "kind": "extensionkit"},
+            {"name": "SilentCameraWidgets", "kind": "foundation"},
+        ],
+    },
+    {
+        # Lock Screen camera (LockedCameraCapture). Shares all camera and UI code.
+        "name": "SilentCameraCapture",
+        "type": "com.apple.product-type.extensionkit-extension",
+        "product": "SilentCameraCapture.appex",
+        "file_type": "wrapper.extensionkit-extension",
+        "folders": ["CaptureExtension", "SilentCamera", "Shared", "SharedIntents"],
+        "bundle": BUNDLE_PREFIX + ".capture",
+        "settings": dict(EXTENSION_COMMON, **{
+            "INFOPLIST_FILE": "Config/CaptureExtension-Info.plist",
+            "INFOPLIST_KEY_CFBundleDisplayName": "\"Silent Camera\"",
+            "INFOPLIST_KEY_NSCameraUsageDescription": APP_INFO["INFOPLIST_KEY_NSCameraUsageDescription"],
+            "INFOPLIST_KEY_NSMicrophoneUsageDescription": APP_INFO["INFOPLIST_KEY_NSMicrophoneUsageDescription"],
+            "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": APP_INFO["INFOPLIST_KEY_NSLocationWhenInUseUsageDescription"],
+            "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "\"LOCKED_CAPTURE $(inherited)\"",
+        }),
+        "exceptions": {"SilentCamera": ["SilentCameraApp.swift", "Assets.xcassets"]},
+        "embeds": [],
+    },
+    {
+        # Control Center / Lock Screen / Action button control.
+        "name": "SilentCameraWidgets",
+        "type": "com.apple.product-type.app-extension",
+        "product": "SilentCameraWidgets.appex",
+        "file_type": "wrapper.app-extension",
+        "folders": ["Widgets", "SharedIntents"],
+        "bundle": BUNDLE_PREFIX + ".widgets",
+        "settings": dict(EXTENSION_COMMON, **{
+            "INFOPLIST_FILE": "Config/Widgets-Info.plist",
+            "INFOPLIST_KEY_CFBundleDisplayName": "\"Silent Camera\"",
+        }),
         "exceptions": {},
         "embeds": [],
     },
@@ -211,13 +255,20 @@ def main():
 \t\t}};""")
         phases = [src, fw, res]
         deps = []
-        if t["embeds"]:
-            embed_phase = oid("phase", t["name"], "embed")
+        kinds = {
+            "foundation": ("Embed Foundation Extensions", "13", '""'),
+            "extensionkit": ("Embed ExtensionKit Extensions", "16", '"$(EXTENSIONS_FOLDER_PATH)"'),
+        }
+        for kind, (phase_name, spec, dst) in kinds.items():
+            embeds = [e["name"] for e in t["embeds"] if e["kind"] == kind]
+            if not embeds:
+                continue
+            embed_phase = oid("phase", t["name"], "embed", kind)
             files = []
-            for e in t["embeds"]:
+            for e in embeds:
                 bf = oid("buildfile", t["name"], e)
-                files.append(f"\t\t\t\t{bf} /* {e}.appex in Embed Foundation Extensions */,")
-                add("PBXBuildFile", bf, f"""\t\t{bf} /* {e}.appex in Embed Foundation Extensions */ = {{isa = PBXBuildFile; fileRef = {oid('product', e)} /* {e}.appex */; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};""")
+                files.append(f"\t\t\t\t{bf} /* {e}.appex in {phase_name} */,")
+                add("PBXBuildFile", bf, f"""\t\t{bf} /* {e}.appex in {phase_name} */ = {{isa = PBXBuildFile; fileRef = {oid('product', e)} /* {e}.appex */; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};""")
                 dep = oid("dep", t["name"], e)
                 proxy = oid("proxy", t["name"], e)
                 deps.append(dep)
@@ -234,15 +285,15 @@ def main():
 \t\t\tremoteInfo = {e};
 \t\t}};""")
             joined = "\n".join(files)
-            add("PBXCopyFilesBuildPhase", embed_phase, f"""\t\t{embed_phase} /* Embed Foundation Extensions */ = {{
+            add("PBXCopyFilesBuildPhase", embed_phase, f"""\t\t{embed_phase} /* {phase_name} */ = {{
 \t\t\tisa = PBXCopyFilesBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
-\t\t\tdstPath = "";
-\t\t\tdstSubfolderSpec = 13;
+\t\t\tdstPath = {dst};
+\t\t\tdstSubfolderSpec = {spec};
 \t\t\tfiles = (
 {joined}
 \t\t\t);
-\t\t\tname = "Embed Foundation Extensions";
+\t\t\tname = "{phase_name}";
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t}};""")
             phases.append(embed_phase)

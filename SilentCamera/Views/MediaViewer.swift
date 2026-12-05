@@ -58,7 +58,7 @@ struct MediaViewer: View {
                         }
                         Spacer()
                         Button {
-                            if let url = URL(string: "photos-redirect://") { UIApplication.shared.open(url) }
+                            if let url = URL(string: "photos-redirect://") { SystemActions.open(url) }
                         } label: {
                             Image(systemName: "photo.on.rectangle.angled")
                         }

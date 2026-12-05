@@ -23,6 +23,11 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i ios || true
           xcrun simctl list runtimes | head -20 || true
+          echo "== Lock Screen capture extension template =="
+          DEV="$(xcode-select -p)"
+          find "$DEV" -path "*Templates*" -ipath "*Locked*Camera*" \( -name "Info.plist" -o -name "TemplateInfo.plist" \) 2>/dev/null | head -6 | while read -r f; do
+            echo "-- $f"; grep -i -B1 -A2 "ExtensionPoint\|securecapture\|productType" "$f" | head -24
+          done
 
       - name: SDK probe
         if: hashFiles('.github/sdk-probe.txt') != ''
@@ -68,6 +73,8 @@ jobs:
 
       - name: Simulator screenshots
         if: hashFiles('tools/screenshots.sh') != ''
+        timeout-minutes: 20
+        continue-on-error: true
         run: bash tools/screenshots.sh build/sim build/shots
 
       - name: Upload screenshots

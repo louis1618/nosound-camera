@@ -6,13 +6,76 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		2D7FFC81C941997A311B6613 /* SilentCameraWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 60C99FFA125A650F04E3464C /* SilentCameraWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		9E26A3E64847536E35A6A46E /* SilentCameraCapture.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 35309B7684797B2DBBEA2850 /* SilentCameraCapture.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4D5F8DCFD6D5862212F1DB70 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9FD1EC609DF2F406CE65FAB0;
+			remoteInfo = SilentCameraWidgets;
+		};
+		7BA8213276CF90BE588C1A65 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E7030E9E99744D7C500804F8;
+			remoteInfo = SilentCameraCapture;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4CE0A828903A2A9205482168 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				2D7FFC81C941997A311B6613 /* SilentCameraWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EFE44CDF4D33E0767917E78A /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				9E26A3E64847536E35A6A46E /* SilentCameraCapture.appex in Embed ExtensionKit Extensions */,
+			);
+			name = "Embed ExtensionKit Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		35309B7684797B2DBBEA2850 /* SilentCameraCapture.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = "SilentCameraCapture.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		60C99FFA125A650F04E3464C /* SilentCameraWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "SilentCameraWidgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8293EFB67A406036A9FA05E4 /* SilentCamera.app */ = {isa = PBXFileReference; explicitFileType = "wrapper.application"; includeInIndex = 0; path = "SilentCamera.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		248110870E2564D489300AC5 /* Exceptions for "SilentCamera" folder in "SilentCameraCapture" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				SilentCameraApp.swift,
+				Assets.xcassets,
+			);
+			target = E7030E9E99744D7C500804F8 /* SilentCameraCapture */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		1B97E8D9492B5013DA92ACBE /* SilentCamera */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				248110870E2564D489300AC5 /* Exceptions for "SilentCamera" folder */,
+			);
 			path = SilentCamera;
 			sourceTree = "<group>";
 		};
@@ -21,9 +84,38 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		D9EE21412D299B61B779414B /* CaptureExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CaptureExtension;
+			sourceTree = "<group>";
+		};
+		E41500DF319147A74A3782FC /* SharedIntents */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SharedIntents;
+			sourceTree = "<group>";
+		};
+		F9FA759EC9101C460302E470 /* Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Widgets;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		3001964134F2D313B4EFE34A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B82DFDCF80FF661A19DE926 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		928BA75B42914E83A5C0F2F0 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -38,6 +130,8 @@
 			isa = PBXGroup;
 			children = (
 				8293EFB67A406036A9FA05E4 /* SilentCamera.app */,
+				35309B7684797B2DBBEA2850 /* SilentCameraCapture.appex */,
+				60C99FFA125A650F04E3464C /* SilentCameraWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -47,6 +141,9 @@
 			children = (
 				1B97E8D9492B5013DA92ACBE /* SilentCamera */,
 				D879CD73C217CE75E4CCD454 /* Shared */,
+				E41500DF319147A74A3782FC /* SharedIntents */,
+				D9EE21412D299B61B779414B /* CaptureExtension */,
+				F9FA759EC9101C460302E470 /* Widgets */,
 				1D5F545FBA1B7116946BB4C6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -61,15 +158,19 @@
 				D9DAAD9EE568E36785283588,
 				928BA75B42914E83A5C0F2F0,
 				AB9F2E5CC3AFF94321C86BAF,
+				4CE0A828903A2A9205482168,
+				EFE44CDF4D33E0767917E78A,
 			);
 			buildRules = (
 			);
 			dependencies = (
-
+				4CED04439F18AA35D66E7301 /* PBXTargetDependency */,
+				EC90869C6DA1EEC306A17746 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				1B97E8D9492B5013DA92ACBE /* SilentCamera */,
 				D879CD73C217CE75E4CCD454 /* Shared */,
+				E41500DF319147A74A3782FC /* SharedIntents */,
 			);
 			name = SilentCamera;
 			packageProductDependencies = (
@@ -77,6 +178,56 @@
 			productName = SilentCamera;
 			productReference = 8293EFB67A406036A9FA05E4 /* SilentCamera.app */;
 			productType = "com.apple.product-type.application";
+		};
+		9FD1EC609DF2F406CE65FAB0 /* SilentCameraWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3D2D51058773720A83A2B983 /* Build configuration list for PBXNativeTarget "SilentCameraWidgets" */;
+			buildPhases = (
+				51E30F4D1A2BBF4C351F4BDF,
+				7B82DFDCF80FF661A19DE926,
+				2AF17EF1BF2BE70645A8FED3,
+			);
+			buildRules = (
+			);
+			dependencies = (
+
+			);
+			fileSystemSynchronizedGroups = (
+				F9FA759EC9101C460302E470 /* Widgets */,
+				E41500DF319147A74A3782FC /* SharedIntents */,
+			);
+			name = SilentCameraWidgets;
+			packageProductDependencies = (
+			);
+			productName = SilentCameraWidgets;
+			productReference = 60C99FFA125A650F04E3464C /* SilentCameraWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		E7030E9E99744D7C500804F8 /* SilentCameraCapture */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A95532168FB912B9E010273 /* Build configuration list for PBXNativeTarget "SilentCameraCapture" */;
+			buildPhases = (
+				72193DB517A06A9CD2DD5581,
+				3001964134F2D313B4EFE34A,
+				961E623BC14BC8680CBB0F58,
+			);
+			buildRules = (
+			);
+			dependencies = (
+
+			);
+			fileSystemSynchronizedGroups = (
+				D9EE21412D299B61B779414B /* CaptureExtension */,
+				1B97E8D9492B5013DA92ACBE /* SilentCamera */,
+				D879CD73C217CE75E4CCD454 /* Shared */,
+				E41500DF319147A74A3782FC /* SharedIntents */,
+			);
+			name = SilentCameraCapture;
+			packageProductDependencies = (
+			);
+			productName = SilentCameraCapture;
+			productReference = 35309B7684797B2DBBEA2850 /* SilentCameraCapture.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -89,6 +240,12 @@
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					432D27DBA68264F7E97E0F91 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					E7030E9E99744D7C500804F8 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					9FD1EC609DF2F406CE65FAB0 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 				};
@@ -109,11 +266,27 @@
 			projectRoot = "";
 			targets = (
 				432D27DBA68264F7E97E0F91 /* SilentCamera */,
+				E7030E9E99744D7C500804F8 /* SilentCameraCapture */,
+				9FD1EC609DF2F406CE65FAB0 /* SilentCameraWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		2AF17EF1BF2BE70645A8FED3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		961E623BC14BC8680CBB0F58 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AB9F2E5CC3AFF94321C86BAF /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -124,6 +297,20 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		51E30F4D1A2BBF4C351F4BDF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		72193DB517A06A9CD2DD5581 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		D9DAAD9EE568E36785283588 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -132,6 +319,19 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4CED04439F18AA35D66E7301 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9FD1EC609DF2F406CE65FAB0 /* SilentCameraWidgets */;
+			targetProxy = 4D5F8DCFD6D5862212F1DB70 /* PBXContainerItemProxy */;
+		};
+		EC90869C6DA1EEC306A17746 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E7030E9E99744D7C500804F8 /* SilentCameraCapture */;
+			targetProxy = 7BA8213276CF90BE588C1A65 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		08723DE70035A45CE7E33CC1 /* Release */ = {
@@ -197,6 +397,39 @@
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
+		};
+		2DC49422C40780A52507969A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Widgets-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Silent Camera";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.louis1618.nosoundcamera.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
 		};
 		721872E863BA14E80161B606 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -268,9 +501,134 @@
 			};
 			name = Debug;
 		};
+		82031088270572CDDA2419C1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Widgets-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Silent Camera";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.louis1618.nosoundcamera.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		9D8371E72B6380121406AB74 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/CaptureExtension-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Silent Camera";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Silent Camera uses the camera to take photos and videos without a shutter sound.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Location is saved with your photos and videos when Location Tags are on.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound for videos and Live Photos.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.louis1618.nosoundcamera.capture;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "LOCKED_CAPTURE $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		FBC830B4591A58DE9B1C21E8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/CaptureExtension-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Silent Camera";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Silent Camera uses the camera to take photos and videos without a shutter sound.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Location is saved with your photos and videos when Location Tags are on.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound for videos and Live Photos.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.louis1618.nosoundcamera.capture;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "LOCKED_CAPTURE $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		3D2D51058773720A83A2B983 /* Build configuration list for PBXNativeTarget "SilentCameraWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2DC49422C40780A52507969A /* Debug */,
+				82031088270572CDDA2419C1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A95532168FB912B9E010273 /* Build configuration list for PBXNativeTarget "SilentCameraCapture" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FBC830B4591A58DE9B1C21E8 /* Debug */,
+				9D8371E72B6380121406AB74 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		8B456A202595784936B21AA6 /* Build configuration list for PBXNativeTarget "SilentCamera" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

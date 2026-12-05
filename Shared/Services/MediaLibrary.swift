@@ -4,11 +4,15 @@ import UIKit
 
 /// Saves captures to the Photos library and reads back recent items for the viewer.
 enum MediaLibrary {
+    /// Set by the Lock Screen capture extension: captures are written here (the photo
+    /// library isn't available while locked) and imported later by the app.
+    static var contentDirectory: URL?
     static func authorizationStatus() -> PHAuthorizationStatus {
         PHPhotoLibrary.authorizationStatus(for: .readWrite)
     }
 
     static func requestAccess(_ completion: @escaping (Bool) -> Void) {
+        if contentDirectory != nil { completion(false); return }
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         switch status {
         case .authorized, .limited:
@@ -38,6 +42,10 @@ enum MediaLibrary {
     }
 
     static func save(_ request: SaveRequest, completion: @escaping (Result<String?, Error>) -> Void) {
+        if let directory = contentDirectory {
+            saveToDirectory(request, directory: directory, completion: completion)
+            return
+        }
         var identifier: String?
         PHPhotoLibrary.shared().performChanges({
             let creation = PHAssetCreationRequest.forAsset()
@@ -69,6 +77,25 @@ enum MediaLibrary {
                 }
             }
         })
+    }
+
+    private static func saveToDirectory(_ request: SaveRequest, directory: URL, completion: @escaping (Result<String?, Error>) -> Void) {
+        let fm = FileManager.default
+        let stem = UUID().uuidString
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            if let photo = request.photo {
+                try fm.moveItem(at: photo, to: directory.appendingPathComponent(stem).appendingPathExtension(photo.pathExtension))
+                if let paired = request.pairedVideo {
+                    try fm.moveItem(at: paired, to: directory.appendingPathComponent(stem).appendingPathExtension("mov"))
+                }
+            } else if let video = request.video {
+                try fm.moveItem(at: video, to: directory.appendingPathComponent(stem + "-video").appendingPathExtension("mov"))
+            }
+            DispatchQueue.main.async { completion(.success(nil)) }
+        } catch {
+            DispatchQueue.main.async { completion(.failure(error)) }
+        }
     }
 
     static func recentAssets(limit: Int = 200) -> PHFetchResult<PHAsset> {

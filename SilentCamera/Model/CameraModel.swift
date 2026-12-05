@@ -243,7 +243,11 @@ final class CameraModel {
         reconfigure()
         requestMicrophoneIfNeeded()
         MediaLibrary.requestAccess { [weak self] granted in
-            if granted { self?.loadLatestThumbnail() }
+            guard granted else { return }
+            self?.loadLatestThumbnail()
+            LockedCaptureImporter.importPending { count in
+                if count > 0 { self?.loadLatestThumbnail(force: true) }
+            }
         }
         lightTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.updateLightLevel() }
     }
@@ -261,6 +265,9 @@ final class CameraModel {
         guard phase == .ready else { return }
         controller.start()
         updateLiveRecorder()
+        LockedCaptureImporter.importPending { [weak self] count in
+            if count > 0 { self?.loadLatestThumbnail(force: true) }
+        }
     }
 
     private func requestMicrophoneIfNeeded() {
@@ -794,7 +801,7 @@ final class CameraModel {
             guard let self else { return }
             self.recordingSeconds = self.recorder.duration
         }
-        UIApplication.shared.isIdleTimerDisabled = true
+        SystemActions.setIdleTimerDisabled(true)
     }
 
     func togglePause() {
@@ -817,7 +824,7 @@ final class CameraModel {
         Haptics.soft(0.8)
         controller.setRecordingActive(false, lockLens: false)
         if flash == .on { controller.setTorch(false) }
-        UIApplication.shared.isIdleTimerDisabled = false
+        SystemActions.setIdleTimerDisabled(false)
         let location = settings.locationTags ? self.location.location : nil
         pendingCaptures += 1
         recorder.stop { [weak self] result in
@@ -947,7 +954,8 @@ final class CameraModel {
 
     // MARK: Library
 
-    func loadLatestThumbnail() {
+    func loadLatestThumbnail(force: Bool = false) {
+        guard MediaLibrary.contentDirectory == nil else { return }
         let assets = MediaLibrary.recentAssets(limit: 1)
         guard let asset = assets.firstObject else { return }
         let options = PHImageRequestOptions()
@@ -955,7 +963,7 @@ final class CameraModel {
         options.isNetworkAccessAllowed = true
         PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 180, height: 180),
                                               contentMode: .aspectFill, options: options) { [weak self] image, _ in
-            guard let self, let image, self.thumbnail == nil || self.lastAssetID == nil else { return }
+            guard let self, let image, force || self.thumbnail == nil || self.lastAssetID == nil else { return }
             self.thumbnail = image
             self.thumbnailIsVideo = asset.mediaType == .video
         }

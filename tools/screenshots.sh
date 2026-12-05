@@ -31,7 +31,9 @@ if [ -z "$UDID" ]; then echo "No iPhone simulator available"; exit 0; fi
 echo "Using simulator $UDID"
 
 xcrun simctl boot "$UDID" 2>/dev/null || true
+echo "$(date +%T) waiting for boot"
 xcrun simctl bootstatus "$UDID" -b
+echo "$(date +%T) booted"
 xcrun simctl install "$UDID" "$APP"
 for service in camera microphone photos photos-add location; do
   xcrun simctl privacy "$UDID" grant "$service" "$BUNDLE" 2>/dev/null || true
@@ -44,7 +46,11 @@ shot() {
   xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
   xcrun simctl launch "$UDID" "$BUNDLE" "$@" >/dev/null
   sleep "${WAIT:-6}"
-  xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1 && echo "captured $name"
+  if xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" 2>"$OUT/.err"; then
+    echo "captured $name"
+  else
+    echo "screenshot $name failed: $(tail -3 "$OUT/.err")"
+  fi
 }
 
 WAIT=10 shot 01-photo -mode photo
@@ -63,4 +69,5 @@ shot 13-timelapse -mode timelapse
 shot 14-settings -mode photo -ui settings
 xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "SilentCamera"' --style compact 2>/dev/null \
   | grep -iE "fault|error|crash" | head -40 || true
+rm -f "$OUT/.err"
 ls -la "$OUT"

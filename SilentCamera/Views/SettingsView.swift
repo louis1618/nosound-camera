@@ -139,7 +139,7 @@ struct PermissionView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 32)
             Button(String(localized: "Open Settings")) {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                if let url = URL(string: UIApplication.openSettingsURLString) { SystemActions.open(url) }
             }
             .buttonStyle(.glassProminent)
             .tint(.cameraYellow)
