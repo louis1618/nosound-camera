@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">무음 카메라</string>
+
+    <string name="mode_timelapse">타임랩스</string>
+    <string name="mode_slomo">슬로모</string>
+    <string name="mode_video">비디오</string>
+    <string name="mode_photo">사진</string>
+    <string name="mode_portrait">인물 사진</string>
+    <string name="mode_pano">파노라마</string>
+
+    <string name="engine_auto">자동</string>
+    <string name="engine_frame">무음 프레임</string>
+    <string name="engine_system">시스템 촬영</string>
+
+    <string name="lighting_natural">자연 조명</string>
+    <string name="lighting_studio">스튜디오 조명</string>
+    <string name="lighting_contour">윤곽 조명</string>
+    <string name="lighting_stage">무대 조명</string>
+    <string name="lighting_stage_mono">무대 조명 모노</string>
+    <string name="lighting_high_key">하이키 조명 모노</string>
+
+    <string name="style_standard">표준</string>
+    <string name="style_amber">앰버</string>
+    <string name="style_gold">골드</string>
+    <string name="style_rose_gold">로즈 골드</string>
+    <string name="style_neutral">뉴트럴</string>
+    <string name="style_cool_rose">쿨 로즈</string>
+    <string name="style_cool">쿨</string>
+    <string name="style_warm">웜</string>
+    <string name="style_vibrant">생동감</string>
+    <string name="style_rich_contrast">풍부한 대비</string>
+    <string name="style_luminous">밝게</string>
+    <string name="style_dramatic">드라마틱</string>
+    <string name="style_quiet">차분하게</string>
+    <string name="style_ethereal">몽환적</string>
+    <string name="style_muted_bw">은은한 흑백</string>
+    <string name="style_stark_bw">강렬한 흑백</string>
+
+    <string name="slomo_unsupported">이 카메라는 슬로모를 지원하지 않습니다</string>
+    <string name="live_on">LIVE</string>
+    <string name="live_off">LIVE 끔</string>
+    <string name="capture_failed">사진을 찍을 수 없습니다</string>
+    <string name="record_failed">비디오를 저장할 수 없습니다</string>
+    <string name="timelapse_too_short">타임랩스가 너무 짧습니다</string>
+    <string name="pano_too_short">파노라마를 찍으려면 계속 움직이세요</string>
+    <string name="ae_af_lock">AE/AF 잠금</string>
+    <string name="pano_slow_down">천천히 움직이세요</string>
+    <string name="pano_keep_on_line">화살표를 선에 맞추세요</string>
+    <string name="pano_hint">파노라마를 찍을 때는 계속 움직이세요</string>
+    <string name="portrait_hint">더 멀리 떨어지세요</string>
+    <string name="hold_still">움직이지 마세요</string>
+    <string name="camera_unavailable">카메라를 사용할 수 없음</string>
+    <string name="no_viewer">이 항목을 열 수 있는 앱이 없습니다</string>
+
+    <string name="control_flash">플래시</string>
+    <string name="control_live">Live Photo</string>
+    <string name="control_night">야간 모드</string>
+    <string name="control_timer">타이머</string>
+    <string name="control_aspect">비율</string>
+    <string name="control_exposure">노출</string>
+    <string name="control_styles">스타일</string>
+    <string name="control_pro">프로</string>
+    <string name="control_direction">방향</string>
+    <string name="control_grid">격자</string>
+    <string name="control_level">수평</string>
+    <string name="open_last">최근 사진</string>
+    <string name="resume">재개</string>
+    <string name="pause">일시 정지</string>
+    <string name="flip_camera">카메라 전환</string>
+    <string name="controls">카메라 제어</string>
+    <string name="settings">설정</string>
+    <string name="close">닫기</string>
+    <string name="on">켬</string>
+    <string name="off">끔</string>
+    <string name="auto">자동</string>
+    <string name="night_off">야간 모드 끔</string>
+    <string name="night_seconds">%d초</string>
+    <string name="depth">심도</string>
+    <string name="palette">팔레트</string>
+    <string name="reset">재설정</string>
+    <string name="done">완료</string>
+
+    <string name="camera_access_needed">카메라 접근</string>
+    <string name="camera_access_body">소리 없이 사진과 비디오를 찍으려면 카메라 접근을 허용하세요. 마이크는 비디오 소리에만 사용됩니다.</string>
+    <string name="allow_access">접근 허용</string>
+
+    <string name="camera_settings">카메라</string>
+    <string name="silent_capture">무음 촬영</string>
+    <string name="silent_footer_system">이 기기는 시스템 무음 촬영을 허용하므로 사진이 카메라의 전체 정지 화상 파이프라인으로 소리 없이 촬영됩니다. 비디오는 항상 무음입니다.</string>
+    <string name="silent_footer_frame">이 지역에서는 시스템이 정지 화상 촬영 시 셔터음을 강제할 수 있어, 사진을 최대 해상도 미리보기 프레임으로 만듭니다(여러 장을 합성해 노이즈 감소). 비디오는 항상 무음입니다.</string>
+    <string name="shutter_sound">셔터음</string>
+    <string name="off_always">항상 끔</string>
+    <string name="still_engine">사용 중인 사진 엔진</string>
+    <string name="engine">엔진</string>
+    <string name="record_video">비디오 녹화</string>
+    <string name="resolution">해상도</string>
+    <string name="frame_rate">프레임 속도</string>
+    <string name="hdr_video">HDR 비디오</string>
+    <string name="enhanced_stabilization">향상된 흔들림 보정</string>
+    <string name="record_slomo">슬로모 녹화</string>
+    <string name="composition">구성</string>
+    <string name="mirror_front">전면 카메라 미러링</string>
+    <string name="photo_capture">사진 캡처</string>
+    <string name="faster_shooting">더 빠른 촬영 우선</string>
+    <string name="volume_burst">음량 높이기 버튼으로 연속 촬영</string>
+    <string name="location">위치</string>
+    <string name="haptics">햅틱</string>
+    <string name="preserve_settings">설정 유지</string>
+    <string name="preserve_mode">카메라 모드</string>
+    <string name="preserve_creative">크리에이티브 제어</string>
+    <string name="preserve_exposure">노출 조절</string>
+    <string name="about">정보</string>
+    <string name="device">기기</string>
+    <string name="version">버전</string>
+    <string name="tile_label">무음 카메라</string>
+</resources>

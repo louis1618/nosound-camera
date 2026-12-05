@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Camera body with a muted speaker mark, on the 108dp adaptive-icon canvas (safe zone 66dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFE5E5EA"
+        android:pathData="M40,38 L45,32 L63,32 L68,38 L74,38 C77.3,38 80,40.7 80,44 L80,70 C80,73.3 77.3,76 74,76 L34,76 C30.7,76 28,73.3 28,70 L28,44 C28,40.7 30.7,38 34,38 Z" />
+    <path
+        android:fillColor="#FF1C1C1E"
+        android:pathData="M54,44 A13,13 0 1,1 53.99,44 Z" />
+    <path
+        android:fillColor="#FF3A3A3C"
+        android:pathData="M54,48 A9,9 0 1,1 53.99,48 Z" />
+    <path
+        android:fillColor="#FFFFD60A"
+        android:pathData="M71,41 A3,3 0 1,1 70.99,41 Z" />
+</vector>

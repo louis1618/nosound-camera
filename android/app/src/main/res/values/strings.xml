@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Silent Camera</string>
+
+    <string name="mode_timelapse">TIME-LAPSE</string>
+    <string name="mode_slomo">SLO-MO</string>
+    <string name="mode_video">VIDEO</string>
+    <string name="mode_photo">PHOTO</string>
+    <string name="mode_portrait">PORTRAIT</string>
+    <string name="mode_pano">PANO</string>
+
+    <string name="engine_auto">Automatic</string>
+    <string name="engine_frame">Silent frame</string>
+    <string name="engine_system">System capture</string>
+
+    <string name="lighting_natural">Natural Light</string>
+    <string name="lighting_studio">Studio Light</string>
+    <string name="lighting_contour">Contour Light</string>
+    <string name="lighting_stage">Stage Light</string>
+    <string name="lighting_stage_mono">Stage Light Mono</string>
+    <string name="lighting_high_key">High-Key Light Mono</string>
+
+    <string name="style_standard">Standard</string>
+    <string name="style_amber">Amber</string>
+    <string name="style_gold">Gold</string>
+    <string name="style_rose_gold">Rose Gold</string>
+    <string name="style_neutral">Neutral</string>
+    <string name="style_cool_rose">Cool Rose</string>
+    <string name="style_cool">Cool</string>
+    <string name="style_warm">Warm</string>
+    <string name="style_vibrant">Vibrant</string>
+    <string name="style_rich_contrast">Rich Contrast</string>
+    <string name="style_luminous">Luminous</string>
+    <string name="style_dramatic">Dramatic</string>
+    <string name="style_quiet">Quiet</string>
+    <string name="style_ethereal">Ethereal</string>
+    <string name="style_muted_bw">Muted B&amp;W</string>
+    <string name="style_stark_bw">Stark B&amp;W</string>
+
+    <string name="slomo_unsupported">Slo-mo isn\'t supported on this camera</string>
+    <string name="live_on">LIVE</string>
+    <string name="live_off">LIVE OFF</string>
+    <string name="capture_failed">Couldn\'t take the photo</string>
+    <string name="record_failed">Couldn\'t save the video</string>
+    <string name="timelapse_too_short">Time-lapse was too short</string>
+    <string name="pano_too_short">Keep moving to take a panorama</string>
+    <string name="ae_af_lock">AE/AF LOCK</string>
+    <string name="pano_slow_down">Slow down</string>
+    <string name="pano_keep_on_line">Keep the arrow on the line</string>
+    <string name="pano_hint">Move continuously when taking a panorama</string>
+    <string name="portrait_hint">Move farther away</string>
+    <string name="hold_still">Hold still</string>
+    <string name="camera_unavailable">Camera unavailable</string>
+    <string name="no_viewer">No app can open this item</string>
+
+    <string name="control_flash">Flash</string>
+    <string name="control_live">Live Photo</string>
+    <string name="control_night">Night</string>
+    <string name="control_timer">Timer</string>
+    <string name="control_aspect">Aspect</string>
+    <string name="control_exposure">Exposure</string>
+    <string name="control_styles">Styles</string>
+    <string name="control_pro">Pro</string>
+    <string name="control_direction">Direction</string>
+    <string name="control_grid">Grid</string>
+    <string name="control_level">Level</string>
+    <string name="open_last">Last photo</string>
+    <string name="resume">Resume</string>
+    <string name="pause">Pause</string>
+    <string name="flip_camera">Switch camera</string>
+    <string name="controls">Camera controls</string>
+    <string name="settings">Settings</string>
+    <string name="close">Close</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="auto">Auto</string>
+    <string name="night_off">Night mode off</string>
+    <string name="night_seconds">%d s</string>
+    <string name="depth">Depth</string>
+    <string name="palette">Palette</string>
+    <string name="reset">Reset</string>
+    <string name="done">Done</string>
+
+    <string name="camera_access_needed">Camera access</string>
+    <string name="camera_access_body">Allow access to the camera to take silent photos and videos. The microphone is used only for video sound.</string>
+    <string name="allow_access">Allow access</string>
+
+    <string name="camera_settings">Camera</string>
+    <string name="silent_capture">Silent capture</string>
+    <string name="silent_footer_system">This device allows silent system capture, so photos use the camera\'s full still pipeline with no sound. Videos never make a sound.</string>
+    <string name="silent_footer_frame">In this region the system can force a shutter sound on still captures, so photos are built from full-resolution preview frames (merged for less noise). Videos never make a sound.</string>
+    <string name="shutter_sound">Shutter sound</string>
+    <string name="off_always">Always off</string>
+    <string name="still_engine">Photo engine in use</string>
+    <string name="engine">Engine</string>
+    <string name="record_video">Record Video</string>
+    <string name="resolution">Resolution</string>
+    <string name="frame_rate">Frame rate</string>
+    <string name="hdr_video">HDR Video</string>
+    <string name="enhanced_stabilization">Enhanced Stabilization</string>
+    <string name="record_slomo">Record Slo-mo</string>
+    <string name="composition">Composition</string>
+    <string name="mirror_front">Mirror Front Camera</string>
+    <string name="photo_capture">Photo Capture</string>
+    <string name="faster_shooting">Prioritize Faster Shooting</string>
+    <string name="volume_burst">Use Volume Up for Burst</string>
+    <string name="location">Location</string>
+    <string name="haptics">Haptics</string>
+    <string name="preserve_settings">Preserve Settings</string>
+    <string name="preserve_mode">Camera Mode</string>
+    <string name="preserve_creative">Creative Controls</string>
+    <string name="preserve_exposure">Exposure Adjustment</string>
+    <string name="about">About</string>
+    <string name="device">Device</string>
+    <string name="version">Version</string>
+    <string name="tile_label">Silent Camera</string>
+</resources>

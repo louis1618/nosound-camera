@@ -22,7 +22,9 @@ for runtime, devices in data.items():
         name = d["name"]
         if not name.startswith("iPhone"):
             continue
-        score = (runtime, "Pro" in name and "Max" not in name, name)
+        # Single-display phones first: simctl needs --display for multi-display devices.
+        single = not any(k in name for k in ("Duo", "Fold", "Flip"))
+        score = (single, runtime, "Pro" in name and "Max" not in name, name)
         if best is None or score > best[0]:
             best = (score, d["udid"], name)
 print(best[1] if best else "")
@@ -48,6 +50,9 @@ shot() {
   sleep "${WAIT:-6}"
   if xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" 2>"$OUT/.err"; then
     echo "captured $name"
+  elif D=$(grep -o -- '--display=[0-9]*  *LCD (primary)' "$OUT/.err" | head -1 | cut -d' ' -f1) && [ -n "$D" ] &&
+       xcrun simctl io "$UDID" screenshot --type=png "$D" "$OUT/$name.png" 2>"$OUT/.err"; then
+    echo "captured $name ($D)"
   else
     echo "screenshot $name failed: $(tail -3 "$OUT/.err")"
   fi
