@@ -218,7 +218,7 @@ fun TopBar(vm: CameraViewModel, activeDial: ActiveDial, onDial: (ActiveDial) -> 
         // Trailing: Live Photo or portrait aperture.
         when {
             mode == CameraMode.PHOTO && !vm.isRecording -> GlassIconButton(
-                icon = if (vm.livePhoto && !vm.nightActive) Icons.Rounded.MotionPhotosOn else Icons.Rounded.MotionPhotosOff,
+                icon = if (vm.liveActive) Icons.Rounded.MotionPhotosOn else Icons.Rounded.MotionPhotosOff,
                 contentDescription = stringResource(R.string.control_live),
                 size = 40.dp,
                 active = vm.liveActive,

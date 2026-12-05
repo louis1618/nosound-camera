@@ -82,6 +82,6 @@ cat "$OUT/media.txt"
 mkdir -p "$OUT/dcim"; adb pull /sdcard/DCIM/Camera/. "$OUT/dcim" >/dev/null 2>&1 || true
 
 adb logcat -d -b crash > "$OUT/crash.txt" || true
-adb logcat -d -v brief 2>/dev/null | grep -E "nosoundcamera|CameraX|Camera2CameraImpl|AndroidRuntime|MediaStore|Recorder" | grep -E " [EW]/" | tail -150 > "$OUT/logcat.txt" || true
+adb logcat -d -v brief 2>/dev/null | grep -E "^[EW]/" | grep -E "nosoundcamera|CameraController|CameraViewModel|CameraX|Camera2CameraImpl|AndroidRuntime|Recorder|VideoCapture|ImageCapture" | tail -150 > "$OUT/logcat.txt" || true
 echo "== crashes =="; head -60 "$OUT/crash.txt"
 exit 0

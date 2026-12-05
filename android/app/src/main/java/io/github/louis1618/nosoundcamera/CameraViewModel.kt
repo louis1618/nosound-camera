@@ -163,8 +163,10 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     val nightActive: Boolean
         get() = mode == CameraMode.PHOTO && nightSetting == NightSetting.AUTO && lowLight && flash != FlashSetting.ON && !front
+    /** Whether the current binding has the clip stream Live Photos need. */
+    var liveSupported by mutableStateOf(false); private set
     val liveActive: Boolean
-        get() = mode == CameraMode.PHOTO && livePhoto && controller.videoCapture != null && !nightActive
+        get() = mode == CameraMode.PHOTO && livePhoto && liveSupported && !nightActive
     val flashAvailable: Boolean get() = facts.hasFlash || front
     val effectiveNightSeconds: Int get() = if (nightSeconds > 0) nightSeconds else defaultNightSeconds()
 
@@ -276,6 +278,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         val ok = controller.bind(o, cfg)
         cameraError = !ok
         facts = controller.facts
+        liveSupported = ok && controller.videoCapture != null
         displayRotation = controller.camera?.cameraInfo?.getSensorRotationDegrees(Surface.ROTATION_0) ?: 90
         zoom = 1f.coerceIn(facts.minZoom, facts.maxZoom)
         controller.setZoomRatio(zoom)
@@ -679,7 +682,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
         nightProgress = null
-        val liveFile = live?.let { withTimeoutOrNull(4000) { it.await() } }
+        val liveFile = live?.let { withTimeoutOrNull(6000) { it.await() } }
         finishAndSave(raw.bitmap, raw.rotation, s, liveFile)
     }
 
@@ -711,7 +714,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         } else {
             if (s.front && s.flash) withFlash(s) { captureBitmap(ic) } else captureBitmap(ic)
         }
-        val liveFile = live?.let { withTimeoutOrNull(4000) { it.await() } }
+        val liveFile = live?.let { withTimeoutOrNull(6000) { it.await() } }
         finishAndSave(bitmap, rotation, s, liveFile)
     }
 
@@ -812,7 +815,10 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             if (event is VideoRecordEvent.Finalize) {
                 liveRecording = null
                 val ok = !event.hasError() || event.error == VideoRecordEvent.Finalize.ERROR_NONE
-                if (!ok) file.delete()
+                if (!ok) {
+                    Log.w(TAG, "Live clip failed: error ${event.error}", event.cause)
+                    file.delete()
+                }
                 done.complete(if (ok && file.exists()) file else null)
             }
         } ?: return null

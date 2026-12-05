@@ -285,23 +285,33 @@ class CameraController(private val context: Context) {
                 .build()
             extras += analysis(small, cfg.rotation).also { imageAnalysis = it }
         }
+        fun clip(quality: Quality) = VideoCapture.Builder(recorder(quality))
+            .setMirrorMode(if (cfg.mirrorFront) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
+            .setTargetRotation(cfg.rotation)
+            .build()
+        // Stream combinations differ per device: try the full set, then the QuickTake/Live clip
+        // stream at a lower quality, then preview + still alone.
+        val attempts = mutableListOf<List<UseCase>>()
         if (cfg.mode == CameraMode.PHOTO) {
-            // QuickTake and Live Photo clips.
-            extras += VideoCapture.Builder(recorder(Quality.FHD))
-                .setMirrorMode(if (cfg.mirrorFront) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF)
-                .setTargetRotation(cfg.rotation)
-                .build()
-                .also { videoCapture = it }
+            attempts += extras + clip(Quality.FHD)
+            attempts += extras + clip(Quality.SD)
         }
-        return try {
-            provider.bindToLifecycle(owner, selector, *(listOf(preview, still) + extras).toTypedArray())
-        } catch (e: Exception) {
-            Log.w(TAG, "still binding with extras failed, retrying without", e)
-            provider.unbindAll()
-            videoCapture = null
-            if (cfg.engine == StillEngineKind.SYSTEM) imageAnalysis = null
-            provider.bindToLifecycle(owner, selector, preview, still)
+        attempts += extras
+        if (extras.isNotEmpty()) attempts += emptyList<UseCase>()
+        var failure: Exception? = null
+        for ((index, set) in attempts.withIndex()) {
+            try {
+                if (index > 0) provider.unbindAll()
+                @Suppress("UNCHECKED_CAST")
+                videoCapture = set.firstOrNull { it is VideoCapture<*> } as VideoCapture<Recorder>?
+                if (cfg.engine == StillEngineKind.SYSTEM && set.none { it is ImageAnalysis }) imageAnalysis = null
+                return provider.bindToLifecycle(owner, selector, *(listOf(preview, still) + set).toTypedArray())
+            } catch (e: Exception) {
+                Log.w(TAG, "still binding attempt $index (${set.size} extra streams) failed", e)
+                failure = e
+            }
         }
+        throw failure ?: IllegalStateException("no binding")
     }
 
     private fun bindVideo(owner: LifecycleOwner, selector: CameraSelector, info: CameraInfo, cfg: Config, preview: Preview): Camera {
