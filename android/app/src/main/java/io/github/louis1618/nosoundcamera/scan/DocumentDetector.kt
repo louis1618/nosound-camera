@@ -109,6 +109,7 @@ object DocumentDetector {
 
     const val MIN_AREA = 0.08f
     private const val MIN_SCORE = 0.42f
+    private const val MIN_SIDE_RATIO = 0.45f
 
     fun detect(gray: Gray): Result? {
         val w = gray.w
@@ -143,6 +144,10 @@ object DocumentDetector {
         val angles = q.angles(w.toFloat(), h.toFloat())
         if (angles.any { it < 40f || it > 140f }) return 0f
         val p = q.points
+        // Perspective makes opposite sides of a page differ only so much; lines that merely
+        // happen to meet (furniture, a rug, a screen) often make one side a fraction of the other.
+        val len = FloatArray(4) { i -> hypot((p[(i + 1) % 4].x - p[i].x) * w, (p[(i + 1) % 4].y - p[i].y) * h) }
+        if (min(len[0], len[2]) < MIN_SIDE_RATIO * max(len[0], len[2]) || min(len[1], len[3]) < MIN_SIDE_RATIO * max(len[1], len[3])) return 0f
         val cx = p.sumOf { it.x.toDouble() }.toFloat() / 4 * (w - 1)
         val cy = p.sumOf { it.y.toDouble() }.toFloat() / 4 * (h - 1)
         // Brightness steps across each side (inside minus outside).

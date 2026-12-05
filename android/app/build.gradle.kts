@@ -87,6 +87,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.2")
     // QR and barcode reading in the viewfinder (model from Play services).
     implementation("com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
+    // ModuleInstallClient: fetch the models above at first launch.
+    implementation("com.google.android.gms:play-services-base:18.11.1")
     // Liquid Glass style backdrop (blur, refraction, highlight) for Compose.
     implementation("io.github.kyant0:backdrop:1.0.6")
 

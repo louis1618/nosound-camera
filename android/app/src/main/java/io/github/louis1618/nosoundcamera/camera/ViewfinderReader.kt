@@ -1,8 +1,11 @@
 package io.github.louis1618.nosoundcamera.camera
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.util.Log
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -112,6 +115,19 @@ class ViewfinderReader {
             val t = l.text.trim()
             if (t.isEmpty()) null else TextLine(t, RectF(r.left / w, r.top / h, r.right / w, r.bottom / h))
         }
+    }
+
+    /**
+     * Asks Google Play services to fetch the code and text models now. A sideloaded app (not
+     * installed from the Play Store) otherwise gets them only after the first use fails.
+     */
+    fun prefetch(context: Context) {
+        runCatching {
+            val request = ModuleInstallRequest.newBuilder().addApi(barcodes).addApi(recognizer).build()
+            ModuleInstall.getClient(context).installModules(request)
+                .addOnSuccessListener { Log.i(TAG, "ML Kit models ready (already installed: ${it.areModulesAlreadyInstalled()})") }
+                .addOnFailureListener { e -> Log.w(TAG, "ML Kit model download not started: ${e.message}") }
+        }.onFailure { Log.w(TAG, "ML Kit model download not started", it) }
     }
 
     fun close() {

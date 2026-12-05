@@ -99,6 +99,14 @@ class ScannerTest {
     }
 
     @Test
+    fun rejectsImplausibleTrapezoid() {
+        // A bright wedge whose left side is a fifth of its right side: no page looks like this
+        // (it is how a cabinet front, a rug edge and a screen edge meet in a room).
+        val wedge = Quad(P(0.1f, 0.42f), P(0.85f, 0.28f), P(0.85f, 0.92f), P(0.1f, 0.54f))
+        assertEquals(null, DocumentDetector.detect(scene(270, 360, wedge, seed = 9)))
+    }
+
+    @Test
     fun refineTightensCorners() {
         val g = scene(900, 1200, truth, seed = 5)
         val rough = truth.mapped { P(it.x + 0.008f, it.y - 0.006f) }

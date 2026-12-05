@@ -245,6 +245,10 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         motion.onOrientationChanged = { applyRotation() }
         viewModelScope.launch { monitorLoop() }
         viewModelScope.launch { readerLoop() }
+        viewModelScope.launch {
+            delay(1500)
+            reader.prefetch(app)
+        }
     }
 
     private fun restorePreservedSettings() {

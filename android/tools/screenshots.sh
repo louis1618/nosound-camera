@@ -144,7 +144,12 @@ WAIT=30 shot 28-scan-adjust scan scan-adjust
 WAIT=75 shot 29-scan-review scan scan-review
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es mode scan --es ui scan-save >/dev/null
-sleep 20
+# The hook logs a marker once both pages are processed and the save sheet is up.
+for i in $(seq 1 60); do
+  adb logcat -d -s Scanner:I 2>/dev/null | grep -q "save sheet shown" && break
+  sleep 2
+done
+sleep 2
 adb exec-out screencap -p > "$OUT/30-scan-save.png" && echo "captured 30-scan-save"
 for i in $(seq 1 60); do
   adb shell ls "/sdcard/Documents/Silent\ Camera" 2>/dev/null | grep -q pdf && break
