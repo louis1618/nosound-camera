@@ -1,0 +1,79 @@
+name: iOS build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (device + simulator)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios || true
+          xcrun simctl list runtimes | head -20 || true
+
+      - name: SDK probe
+        if: hashFiles('.github/sdk-probe.txt') != ''
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK: $SDK"
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            case "$line" in \#*) continue;; esac
+            fw="${line%%|*}"; pat="${line#*|}"
+            echo "::group::$fw :: $pat"
+            find "$SDK/System/Library/Frameworks/$fw.framework" \( -name '*.h' -o -name '*.swiftinterface' \) 2>/dev/null \
+              | xargs grep -n -h -E -B2 -A6 "$pat" 2>/dev/null | head -150 || true
+            echo "::endgroup::"
+          done < .github/sdk-probe.txt
+
+      - name: Build for device (unsigned)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -project SilentCamera.xcodeproj -scheme SilentCamera \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee build/device.log | grep -E "error:|warning: .*deprecated|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build/device.log
+
+      - name: Error summary
+        if: failure()
+        run: |
+          echo "==== ERRORS ===="
+          grep -E "^/.*: error:" build/device.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -200 || true
+          echo "==== OTHER FAILURES ===="
+          grep -E "error:|fatal|Command .* failed" build/device.log | grep -v "^/" | sort -u | head -60 || true
+
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project SilentCamera.xcodeproj -scheme SilentCamera \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build/sim.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build/sim.log
+
+      - name: Simulator screenshots
+        if: hashFiles('tools/screenshots.sh') != ''
+        run: bash tools/screenshots.sh build/sim build/shots
+
+      - name: Upload screenshots
+        if: always() && hashFiles('build/shots/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/shots/*.png
+          retention-days: 7
