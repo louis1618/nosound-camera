@@ -167,10 +167,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | iOS 기기용 빌드(서명 없음): 앱, 잠금 화면 확장, 위젯, 인텐트 | ✅ |
 | iOS 시뮬레이터 빌드와 14개 화면 스크린샷 (사진, 비디오, 인물, 파노라마, 컨트롤, 스타일, 프로, 노출, 초점, 녹화 중, 시네마틱, 슬로모, 타임랩스, 설정) | ✅ (`SimulatedCamera` 합성 영상 사용) |
 | Android 디버그 APK, 릴리스 APK(R8 축소) 빌드 | ✅ |
-| Android 에뮬레이터(API 34, 가상 장면 카메라): 11개 화면 스크린샷, 크래시 없음 | ✅ |
+| Android 에뮬레이터(API 34, 가상 장면 카메라): 32개 화면 스크린샷, 크래시 없음 | ✅ |
 | Android 에뮬레이터: 화면 셔터로 사진 촬영 → `DCIM/Camera`에 Motion Photo(Live)로 저장 (System 엔진) | ✅ |
 | Android 에뮬레이터: 무음 Frame 엔진으로 사진 촬영 → Motion Photo(`MVIMG_…jpg`) 저장, XMP 오프셋과 내장 MP4 길이 일치 | ✅ |
 | Android 에뮬레이터: 비디오 녹화 시작·정지 → MP4 저장 | ✅ |
+| Android 에뮬레이터: 앱 안 사진 앱(보관함·모음·뷰어·정보), 사진·비디오 편집기 화면과 내보내기(`_edited.jpg`, 편집한 MP4 저장) | ✅ |
+| Android 에뮬레이터: 문서 스캔 — 실시간 검출 화면, 모서리 편집, 원근 보정·그림자 제거 결과, 저장 시트, PDF(`Documents/Silent Camera`)와 페이지 JPG(`Pictures/Scans`) 저장 | ✅ |
+| Android JVM 단위 테스트 29개 (파노라마 정합 3, 편집 알고리즘 10, 문서 검출·보정·PDF 16) | ✅ |
+| QR 칩, 라이브 텍스트, PDF 검색 텍스트 층 (ML Kit 모델) | ⚠️ CI 에뮬레이터 이미지(`google_apis`)가 Play 서비스 모듈을 내려받지 못해 확인하지 못했습니다. 모델이 없을 때 앱이 멈추지 않고 이미지 PDF로 저장되는 것은 확인했습니다. |
 
 APK는 Actions 실행 결과의 `silent-camera-apk` 아티팩트에서 받을 수 있습니다.
 
