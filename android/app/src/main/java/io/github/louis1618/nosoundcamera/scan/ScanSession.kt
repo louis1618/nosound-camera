@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import kotlinx.coroutines.CoroutineScope
@@ -342,7 +343,7 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
         val client = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
         try {
             val text = withTimeoutOrNull(20_000) {
-                suspendCancellableCoroutine { cont ->
+                suspendCancellableCoroutine<Text?> { cont ->
                     client.process(InputImage.fromBitmap(bmp, 0))
                         .addOnSuccessListener { cont.resume(it) }
                         .addOnFailureListener { e ->
