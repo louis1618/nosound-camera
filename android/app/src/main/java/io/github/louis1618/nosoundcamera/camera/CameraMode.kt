@@ -32,7 +32,7 @@ enum class AspectRatio(val label: String, val widthOverHeight: Float) {
 }
 
 enum class TimerSetting(val seconds: Int) {
-    OFF(0), THREE(3), TEN(10);
+    OFF(0), THREE(3), FIVE(5), TEN(10);
     fun next(): TimerSetting = entries[(ordinal + 1) % entries.size]
 }
 
