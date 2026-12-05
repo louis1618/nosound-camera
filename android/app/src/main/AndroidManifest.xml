@@ -90,6 +90,20 @@
         </activity>
 
         <activity
+            android:name=".editor.EditorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.SilentCamera"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="io.github.louis1618.nosoundcamera.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".gallery.SecureGalleryActivity"
             android:exported="false"
             android:excludeFromRecents="true"

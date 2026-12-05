@@ -101,13 +101,42 @@ if [ -n "$FIRST" ]; then
 fi
 # Pinch-free check of the grid: tap the first tile of the library.
 gshot 19-library-again
-adb shell input tap $((W / 6)) $((H / 3))
+adb shell input tap $((W / 6)) $((H * 22 / 100))
 sleep 5
 adb exec-out screencap -p > "$OUT/20-viewer-from-grid.png" && echo "captured 20-viewer-from-grid"
+
+# The editor: photo (Adjust, Filters), video (Trim, Canvas), then sample edits exported end to end.
+VID=$(adb shell content query --uri content://media/external/video/media --projection _id 2>/dev/null | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | tail -1)
+if [ -n "$FIRST" ]; then
+  gshot 21-edit-photo -d "content://media/external/images/media/$FIRST" --es ui edit
+  gshot 22-edit-photo-filters -d "content://media/external/images/media/$FIRST" --es ui edit --es tool FILTERS
+fi
+if [ -n "$VID" ]; then
+  gshot 23-edit-video -d "content://media/external/video/media/$VID" --es ui edit
+  gshot 24-edit-video-canvas -d "content://media/external/video/media/$VID" --es ui edit --es tool CANVAS
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.gallery.GalleryActivity -d "content://media/external/video/media/$VID" --es ui edit --ez demo true >/dev/null
+  sleep 8
+  adb exec-out screencap -p > "$OUT/25-exporting.png" && echo "captured 25-exporting"
+  for i in $(seq 1 30); do
+    adb shell content query --uri content://media/external/video/media --projection _display_name 2>/dev/null | grep -q "VID_E" && break
+    sleep 3
+  done
+fi
+if [ -n "$FIRST" ]; then
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.gallery.GalleryActivity -d "content://media/external/images/media/$FIRST" --es ui edit --ez demo true >/dev/null
+  sleep 15
+fi
+{
+  echo "== images"; adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:width:height 2>/dev/null
+  echo "== videos"; adb shell content query --uri content://media/external/video/media --projection _display_name:relative_path:width:height:duration 2>/dev/null
+} > "$OUT/media-after-edit.txt" || true
+gshot 26-library-after-edit
 
 mkdir -p "$OUT/dcim"; adb pull /sdcard/DCIM/Camera/. "$OUT/dcim" >/dev/null 2>&1 || true
 
 adb logcat -d -b crash > "$OUT/crash.txt" || true
-adb logcat -d -v brief 2>/dev/null | grep -E "^[EW]/" | grep -E "nosoundcamera|CameraController|CameraViewModel|CameraX|Camera2CameraImpl|AndroidRuntime|Recorder|VideoCapture|ImageCapture|Gallery|Coil|ExoPlayer|MediaCodec" | tail -150 > "$OUT/logcat.txt" || true
+adb logcat -d -v brief 2>/dev/null | grep -E "^[EW]/" | grep -E "nosoundcamera|CameraController|CameraViewModel|CameraX|Camera2CameraImpl|AndroidRuntime|Recorder|VideoCapture|ImageCapture|Gallery|Coil|ExoPlayer|MediaCodec|Editor|Transformer|VideoFrameProcessor|ExportException" | tail -150 > "$OUT/logcat.txt" || true
 echo "== crashes =="; head -60 "$OUT/crash.txt"
 exit 0

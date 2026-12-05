@@ -76,6 +76,15 @@ open class GalleryActivity : ComponentActivity(), GalleryHost {
             // Test hook: `--ei tab 1` opens Collections.
             GalleryRoot(vm, this, start, initialTab = intent.getIntExtra("tab", 0))
         }
+        // Test hook: `--es ui edit` opens the editor on the item (extras such as `tool` pass through).
+        if (data != null && savedInstanceState == null && intent.getStringExtra("ui") == "edit") {
+            startActivity(
+                Intent(ACTION_EDIT).setPackage(packageName)
+                    .setDataAndType(data, intent.type ?: contentResolver.getType(data))
+                    .putExtras(intent)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+        }
     }
 
     override fun onStart() {

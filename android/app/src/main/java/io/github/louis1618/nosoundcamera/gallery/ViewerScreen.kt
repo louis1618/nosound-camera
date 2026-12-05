@@ -172,9 +172,11 @@ fun MediaViewer(
 
     // Follow the item the user is looking at when the list changes (deletions, new captures).
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { p -> items.getOrNull(p)?.let { currentId = it.id } } }
-    LaunchedEffect(items) {
+    LaunchedEffect(items, vm.loaded) {
         if (items.isEmpty()) {
-            if (vm.loaded) onClose()
+            // Re-read the live list: this effect can start after a newer load than the one it captured.
+            val live = request.external?.let { listOf(it) } ?: vm.itemsOf(request.album)
+            if (vm.loaded && live.isEmpty()) onClose()
             return@LaunchedEffect
         }
         val idx = items.indexOfFirst { it.id == currentId }

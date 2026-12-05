@@ -229,7 +229,9 @@ fun GalleryRoot(vm: GalleryViewModel, host: GalleryHost, start: ViewerRequest?, 
             AnimatedVisibility(viewer != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
                 val shown = remember { mutableStateOf(viewer) }
                 if (viewer != null) shown.value = viewer
-                shown.value?.let { req ->
+                // Wait for the first load so the pager opens on the requested item instead of item 0.
+                if (shown.value != null && !vm.loaded && shown.value?.external == null) Box(Modifier.fillMaxSize().background(Color.Black))
+                shown.value?.takeIf { vm.loaded || it.external != null }?.let { req ->
                     MediaViewer(
                         vm = vm,
                         host = host,
