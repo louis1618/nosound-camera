@@ -364,44 +364,73 @@ struct CameraScreen: View {
 
     @ViewBuilder
     private var dialView: some View {
-        switch dial {
-        case .exposure:
-            RulerDial(value: Binding(get: { Double(model.exposureBias) }, set: { model.setExposureBias(Float($0)) }),
-                      range: Double(model.info.exposureBiasRange.lowerBound)...Double(model.info.exposureBiasRange.upperBound),
-                      sensitivity: 0.012, majorMarks: [-2, -1, 0, 1, 2], minorStep: 1.0 / 3,
-                      label: { String(format: "%+.1f", $0) }, markLabel: { String(format: "%.0f", $0) })
-                .frame(height: 84)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        case .night:
-            let maxSeconds = Double(model.motion.isSteady ? 10 : max(3, model.nightSecondsAvailable))
-            RulerDial(value: Binding(get: { model.nightSetting == .off ? 0 : Double(model.effectiveNightSeconds) },
-                                     set: { v in
-                                         let s = Int(v.rounded())
-                                         if s == 0 { model.nightSetting = .off; model.nightSecondsSelected = nil }
-                                         else { model.nightSetting = s >= Int(maxSeconds) ? .max : .auto; model.nightSecondsSelected = s }
-                                     }),
-                      range: 0...maxSeconds, sensitivity: 0.03, majorMarks: Array(stride(from: 0.0, through: maxSeconds, by: 1)),
-                      minorStep: 1, label: { $0 < 0.5 ? String(localized: "Off") : "\(Int($0.rounded()))s" },
-                      markLabel: { $0 < 0.5 ? String(localized: "Off") : $0 >= maxSeconds - 0.01 ? String(localized: "Max") : "\(Int($0))" })
-                .frame(height: 84)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        case .portraitAperture:
-            RulerDial(value: Binding(get: { Double(model.portraitAperture) }, set: { model.setPortraitAperture(Float($0)) }),
-                      range: 1.4...16, sensitivity: 0.03, majorMarks: [1.4, 2.8, 4, 5.6, 8, 11, 16], minorStep: 0.2,
-                      label: { "ƒ " + String(format: "%.1f", $0) }, markLabel: { String(format: $0 < 10 ? "%.1f" : "%.0f", $0) })
-                .frame(height: 84)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        case .cinematicAperture:
-            let r = model.info.cinematicApertureRange ?? 2...16
-            RulerDial(value: Binding(get: { Double(model.cinematicAperture) }, set: { model.setCinematicAperture(Float($0)) }),
-                      range: Double(r.lowerBound)...Double(r.upperBound), sensitivity: 0.03,
-                      majorMarks: [2, 2.8, 4, 5.6, 8, 11, 16].filter { r.contains(Float($0)) }, minorStep: 0.2,
-                      label: { "ƒ " + String(format: "%.1f", $0) }, markLabel: { String(format: $0 < 10 ? "%.1f" : "%.0f", $0) })
-                .frame(height: 84)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        case .none:
-            EmptyView()
+        Group {
+            switch dial {
+            case .exposure: exposureDial
+            case .night: nightDial
+            case .portraitAperture: portraitApertureDial
+            case .cinematicAperture: cinematicApertureDial
+            case .none: EmptyView()
+            }
         }
+        .frame(height: 84)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private var exposureDial: some View {
+        let r = model.info.exposureBiasRange
+        let range: ClosedRange<Double> = Double(r.lowerBound)...Double(max(r.upperBound, r.lowerBound + 0.1))
+        let binding = Binding<Double>(get: { Double(model.exposureBias) },
+                                      set: { (v: Double) in model.setExposureBias(Float(v)) })
+        let marks: [Double] = [-2, -1, 0, 1, 2]
+        return RulerDial(value: binding, range: range, sensitivity: 0.012, majorMarks: marks, minorStep: 1.0 / 3,
+                         label: { (v: Double) -> String in String(format: "%+.1f", v) },
+                         markLabel: { (v: Double) -> String? in String(format: "%.0f", v) })
+    }
+
+    private var nightDial: some View {
+        let maxSeconds: Double = Double(model.motion.isSteady ? 10 : max(3, model.nightSecondsAvailable))
+        let current: Double = model.nightSetting == .off ? 0 : Double(model.effectiveNightSeconds)
+        let binding = Binding<Double>(get: { current }, set: { (v: Double) in setNightSeconds(v, max: maxSeconds) })
+        let marks: [Double] = Array(stride(from: 0.0, through: maxSeconds, by: 1))
+        return RulerDial(value: binding, range: 0...maxSeconds, sensitivity: 0.03, majorMarks: marks, minorStep: 1,
+                         label: { (v: Double) -> String in v < 0.5 ? String(localized: "Off") : "\(Int(v.rounded()))s" },
+                         markLabel: { (v: Double) -> String? in
+                             if v < 0.5 { return String(localized: "Off") }
+                             if v >= maxSeconds - 0.01 { return String(localized: "Max") }
+                             return "\(Int(v))"
+                         })
+    }
+
+    private func setNightSeconds(_ v: Double, max maxSeconds: Double) {
+        let s = Int(v.rounded())
+        if s == 0 {
+            model.nightSetting = .off
+            model.nightSecondsSelected = nil
+        } else {
+            model.nightSetting = s >= Int(maxSeconds) ? .max : .auto
+            model.nightSecondsSelected = s
+        }
+    }
+
+    private var portraitApertureDial: some View {
+        let binding = Binding<Double>(get: { Double(model.portraitAperture) },
+                                      set: { (v: Double) in model.setPortraitAperture(Float(v)) })
+        let marks: [Double] = [1.4, 2.8, 4, 5.6, 8, 11, 16]
+        return RulerDial(value: binding, range: 1.4...16, sensitivity: 0.03, majorMarks: marks, minorStep: 0.2,
+                         label: { (v: Double) -> String in "ƒ " + String(format: "%.1f", v) },
+                         markLabel: { (v: Double) -> String? in String(format: v < 10 ? "%.1f" : "%.0f", v) })
+    }
+
+    private var cinematicApertureDial: some View {
+        let r: ClosedRange<Float> = model.info.cinematicApertureRange ?? 2...16
+        let range: ClosedRange<Double> = Double(r.lowerBound)...Double(max(r.upperBound, r.lowerBound + 0.1))
+        let binding = Binding<Double>(get: { Double(model.cinematicAperture) },
+                                      set: { (v: Double) in model.setCinematicAperture(Float(v)) })
+        let marks: [Double] = [2, 2.8, 4, 5.6, 8, 11, 16].filter { range.contains($0) }
+        return RulerDial(value: binding, range: range, sensitivity: 0.03, majorMarks: marks, minorStep: 0.2,
+                         label: { (v: Double) -> String in "ƒ " + String(format: "%.1f", v) },
+                         markLabel: { (v: Double) -> String? in String(format: v < 10 ? "%.1f" : "%.0f", v) })
     }
 
     /// `-ui controls|styles|pro|exposure|settings` for simulator screenshots.

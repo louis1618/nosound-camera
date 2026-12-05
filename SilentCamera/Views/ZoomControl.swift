@@ -87,21 +87,25 @@ struct ZoomControl: View {
     @State private var dragBase: Double?
 
     private var logRange: ClosedRange<Double> {
-        log2(Double(max(0.1, model.info.minDisplayZoom)))...log2(Double(max(model.info.minDisplayZoom + 0.1, model.info.maxDisplayZoom)))
+        let lo: Double = log2(Double(max(0.1, model.info.minDisplayZoom)))
+        let hi: Double = log2(Double(max(model.info.minDisplayZoom + 0.1, model.info.maxDisplayZoom)))
+        return lo...max(lo + 0.1, hi)
     }
 
     private var dial: some View {
-        RulerDial(
-            value: Binding(get: { log2(Double(max(0.1, model.zoom))) }, set: { _ in }),
+        let binding = Binding<Double>(get: { log2(Double(max(0.1, model.zoom))) }, set: { (_: Double) in })
+        let marks: [Double] = model.info.zoomStops.map { log2(Double($0.displayFactor)) }
+        return RulerDial(
+            value: binding,
             range: logRange,
             sensitivity: 0.008,
-            majorMarks: model.info.zoomStops.map { log2(Double($0.displayFactor)) },
+            majorMarks: marks,
             minorStep: 0.1,
-            label: { ZoomStop.format(CGFloat(pow(2, $0)), compact: false) + "×" },
-            markLabel: { v in ZoomStop.format(CGFloat(pow(2, v))) },
-            onChanged: { v in
+            label: { (v: Double) -> String in ZoomStop.format(CGFloat(pow(2.0, v)), compact: false) + "×" },
+            markLabel: { (v: Double) -> String? in ZoomStop.format(CGFloat(pow(2.0, v))) },
+            onChanged: { (v: Double) in
                 hideTask?.cancel()
-                model.setZoom(CGFloat(pow(2, v)), animated: false)
+                model.setZoom(CGFloat(pow(2.0, v)), animated: false)
             },
             onEnded: { scheduleHide() }
         )

@@ -147,8 +147,7 @@ final class PanoramaEngine {
             accept(frame, offset: .zero, first: true)
             return
         }
-        guard let reference else { return }
-        let small = makeSmall(frame)
+        guard let reference, let small = makeSmall(frame) else { return }
         let request = VNTranslationalImageRegistrationRequest(targetedCGImage: small, options: [:])
         let handler = VNImageRequestHandler(cgImage: reference, options: [:])
         guard (try? handler.perform([request])) != nil,

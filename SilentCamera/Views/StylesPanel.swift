@@ -175,30 +175,61 @@ struct ProPanel: View {
     @ViewBuilder
     private var dial: some View {
         switch selected {
-        case .iso:
-            let r = model.info.isoRange
-            RulerDial(value: Binding(get: { log2(Double(model.manual.iso ?? model.controller.hub.lastISO.clamped(r.lowerBound, r.upperBound))) },
-                                     set: { model.setManualISO(Float(pow(2, $0))) }),
-                      range: log2(Double(r.lowerBound))...log2(Double(r.upperBound)), sensitivity: 0.01,
-                      majorMarks: [50, 100, 200, 400, 800, 1600, 3200, 6400].map { log2(Double($0)) }, minorStep: 1.0 / 3,
-                      label: { String(format: "ISO %.0f", pow(2, $0)) }, markLabel: { String(format: "%.0f", pow(2, $0)) })
-        case .shutter:
-            let r = model.info.exposureDurationRange
-            RulerDial(value: Binding(get: { log2(model.manual.shutter ?? max(r.lowerBound, model.controller.hub.lastExposureSeconds)) },
-                                     set: { model.setManualShutter(pow(2, $0)) }),
-                      range: log2(r.lowerBound)...log2(r.upperBound), sensitivity: 0.012,
-                      majorMarks: [1.0 / 4000, 1.0 / 1000, 1.0 / 250, 1.0 / 60, 1.0 / 15, 1.0 / 4].map { log2($0) }, minorStep: 1.0 / 3,
-                      label: { Self.shutterText(pow(2, $0)) }, markLabel: { Self.shutterText(pow(2, $0)) })
-        case .wb:
-            RulerDial(value: Binding(get: { Double(model.manual.temperature ?? 5500) }, set: { model.setManualTemperature(Float($0)) }),
-                      range: 2500...8000, sensitivity: 12, majorMarks: [3000, 4000, 5000, 6000, 7000], minorStep: 250,
-                      label: { String(format: "%.0fK", $0) }, markLabel: { String(format: "%.0f", $0) })
-        case .focus:
-            RulerDial(value: Binding(get: { Double(model.manual.lensPosition ?? 0.5) }, set: { model.setManualFocus(Float($0)) }),
-                      range: 0...1, sensitivity: 0.003, majorMarks: [0, 0.25, 0.5, 0.75, 1], minorStep: 0.05,
-                      label: { $0 < 0.05 ? "∞" : String(format: "%.2f", $0) },
-                      markLabel: { $0 == 0 ? "∞" : $0 == 1 ? String(localized: "Near") : nil })
+        case .iso: isoDial
+        case .shutter: shutterDial
+        case .wb: whiteBalanceDial
+        case .focus: focusDial
         }
+    }
+
+    private var isoDial: some View {
+        let r = model.info.isoRange
+        let lo: Double = log2(Double(max(1, r.lowerBound)))
+        let hi: Double = max(lo + 0.1, log2(Double(max(1, r.upperBound))))
+        let auto: Float = model.controller.hub.lastISO.clamped(r.lowerBound, r.upperBound)
+        let current: Double = Double(model.manual.iso ?? auto)
+        let marks: [Double] = [50.0, 100, 200, 400, 800, 1600, 3200, 6400].map { log2($0) }
+        let binding = Binding<Double>(get: { log2(max(1, current)) },
+                                      set: { (v: Double) in model.setManualISO(Float(pow(2.0, v))) })
+        return RulerDial(value: binding, range: lo...hi, sensitivity: 0.01, majorMarks: marks, minorStep: 1.0 / 3,
+                         label: { (v: Double) -> String in String(format: "ISO %.0f", pow(2.0, v)) },
+                         markLabel: { (v: Double) -> String? in String(format: "%.0f", pow(2.0, v)) })
+    }
+
+    private var shutterDial: some View {
+        let r = model.info.exposureDurationRange
+        let lo: Double = log2(max(1e-6, r.lowerBound))
+        let hi: Double = max(lo + 0.1, log2(max(1e-6, r.upperBound)))
+        let current: Double = model.manual.shutter ?? max(r.lowerBound, model.controller.hub.lastExposureSeconds)
+        let stops: [Double] = [1.0 / 4000, 1.0 / 1000, 1.0 / 250, 1.0 / 60, 1.0 / 15, 1.0 / 4]
+        let marks: [Double] = stops.map { log2($0) }
+        let binding = Binding<Double>(get: { log2(max(1e-6, current)) },
+                                      set: { (v: Double) in model.setManualShutter(pow(2.0, v)) })
+        return RulerDial(value: binding, range: lo...hi, sensitivity: 0.012, majorMarks: marks, minorStep: 1.0 / 3,
+                         label: { (v: Double) -> String in Self.shutterText(pow(2.0, v)) },
+                         markLabel: { (v: Double) -> String? in Self.shutterText(pow(2.0, v)) })
+    }
+
+    private var whiteBalanceDial: some View {
+        let current: Double = Double(model.manual.temperature ?? 5500)
+        let binding = Binding<Double>(get: { current }, set: { (v: Double) in model.setManualTemperature(Float(v)) })
+        let marks: [Double] = [3000, 4000, 5000, 6000, 7000]
+        return RulerDial(value: binding, range: 2500...8000, sensitivity: 12, majorMarks: marks, minorStep: 250,
+                         label: { (v: Double) -> String in String(format: "%.0fK", v) },
+                         markLabel: { (v: Double) -> String? in String(format: "%.0f", v) })
+    }
+
+    private var focusDial: some View {
+        let current: Double = Double(model.manual.lensPosition ?? 0.5)
+        let binding = Binding<Double>(get: { current }, set: { (v: Double) in model.setManualFocus(Float(v)) })
+        let marks: [Double] = [0, 0.25, 0.5, 0.75, 1]
+        return RulerDial(value: binding, range: 0...1, sensitivity: 0.003, majorMarks: marks, minorStep: 0.05,
+                         label: { (v: Double) -> String in v < 0.05 ? "∞" : String(format: "%.2f", v) },
+                         markLabel: { (v: Double) -> String? in
+                             if v == 0 { return "∞" }
+                             if v == 1 { return String(localized: "Near") }
+                             return nil
+                         })
     }
 
     static func shutterText(_ s: Double) -> String {
