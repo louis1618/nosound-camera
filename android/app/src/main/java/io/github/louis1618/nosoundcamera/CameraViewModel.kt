@@ -54,6 +54,7 @@ import io.github.louis1618.nosoundcamera.camera.StyleRenderer
 import io.github.louis1618.nosoundcamera.camera.TimeLapseEncoder
 import io.github.louis1618.nosoundcamera.camera.TimerSetting
 import io.github.louis1618.nosoundcamera.camera.VideoQuality
+import io.github.louis1618.nosoundcamera.scan.ScanSession
 import io.github.louis1618.nosoundcamera.util.DeviceMotion
 import io.github.louis1618.nosoundcamera.util.Haptics
 import io.github.louis1618.nosoundcamera.util.LocationTracker
@@ -308,8 +309,10 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             CameraMode.PHOTO, CameraMode.PORTRAIT -> if (engine == StillEngineKind.FRAME) AnalysisRole.FRAME_ENGINE else AnalysisRole.PORTRAIT_SMALL
             CameraMode.TIMELAPSE -> AnalysisRole.TIMELAPSE
             CameraMode.PANO -> AnalysisRole.PANO
+            CameraMode.SCAN -> if (engine == StillEngineKind.FRAME) AnalysisRole.DOC_FRAME else AnalysisRole.DOC_SMALL
             else -> AnalysisRole.NONE
         }
+        if (mode != CameraMode.SCAN) scan.resetLive()
         portraitPreviewEnabled = mode == CameraMode.PORTRAIT
         controller.analyzer = { image -> onAnalysisFrame(image) }
         val cfg = CameraController.Config(
@@ -363,7 +366,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // MARK: analysis routing (analysis thread)
 
-    private enum class AnalysisRole { NONE, FRAME_ENGINE, PORTRAIT_SMALL, TIMELAPSE, PANO }
+    private enum class AnalysisRole { NONE, FRAME_ENGINE, PORTRAIT_SMALL, TIMELAPSE, PANO, DOC_FRAME, DOC_SMALL }
 
     @Volatile private var analysisRole = AnalysisRole.NONE
     @Volatile private var portraitPreviewEnabled = false
@@ -387,7 +390,81 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
                 image.close()
             }
             AnalysisRole.PANO -> panoramaFrame(image)
+            AnalysisRole.DOC_FRAME -> {
+                documentFrame(image)
+                frameEngine.onFrame(image)
+            }
+            AnalysisRole.DOC_SMALL -> {
+                documentFrame(image)
+                image.close()
+            }
             AnalysisRole.NONE -> image.close()
+        }
+    }
+
+    // MARK: document scanner
+
+    val scan = ScanSession(app, viewModelScope).also { s ->
+        s.onAutoCapture = { scanCapture(manual = false) }
+        s.onMessage = { showToast(it) }
+    }
+    @Volatile private var documentBusy = false
+
+    /** Live page detection on a small upright copy, off the analysis thread; skips frames while busy. */
+    private fun documentFrame(image: ImageProxy) {
+        if (documentBusy) return
+        val small = runCatching { ImageOps.smallUpright(image, 360, displayRotation) }.getOrNull() ?: return
+        documentBusy = true
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                scan.onFrame(ScanSession.grayOf(small))
+            } finally {
+                small.recycle()
+                documentBusy = false
+            }
+        }
+    }
+
+    /** Takes a page photo (full resolution, no style) and hands it to the scan session. */
+    fun scanCapture(manual: Boolean = !scan.autoCapture) {
+        if (controller.camera == null || scan.capturing || mode != CameraMode.SCAN) return
+        scan.capturing = true
+        Haptics.capture()
+        blinkTick++
+        val torch = flash == FlashSetting.ON && flashAvailable
+        viewModelScope.launch {
+            try {
+                if (torch) {
+                    controller.setTorch(true)
+                    delay(500)
+                }
+                val photo = try {
+                    when (engine) {
+                        StillEngineKind.FRAME -> {
+                            // A few merged frames lower noise in shadows; text stays sharp because
+                            // frames are aligned before merging.
+                            val frames = if (controller.monitor.ev100 > 8f) 1 else 3
+                            val raw = frameMutex.withLock { frameEngine.capture(frames, 0f) }
+                            withContext(Dispatchers.Default) { ImageOps.orient(raw.bitmap, raw.rotation, false) }
+                        }
+                        StillEngineKind.SYSTEM -> {
+                            val ic = controller.imageCapture ?: throw IllegalStateException("no ImageCapture")
+                            ic.flashMode = ImageCapture.FLASH_MODE_OFF
+                            val (b, r) = captureBitmap(ic)
+                            withContext(Dispatchers.Default) { ImageOps.orient(b, r, false) }
+                        }
+                    }
+                } finally {
+                    if (torch) controller.setTorch(false)
+                }
+                scan.addCapture(photo, manual)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                reportFailure(e)
+            } finally {
+                scan.capturing = false
+            }
         }
     }
 
@@ -463,6 +540,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         Haptics.tick()
         mode = newMode
         settings.lastMode = newMode
+        if (newMode == CameraMode.SCAN && front) front = false
         if (newMode != CameraMode.PORTRAIT) portraitOverlay = null
         activeLensId = null
         rebind()
@@ -476,7 +554,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun flipCamera() {
         if (isRecording && quickTake == QuickTake.NONE) return
-        if (mode == CameraMode.PANO || !controller.hasFrontCamera()) return
+        if (mode == CameraMode.PANO || mode == CameraMode.SCAN || !controller.hasFrontCamera()) return
         Haptics.tap()
         front = !front
         activeLensId = null
@@ -702,6 +780,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             CameraMode.VIDEO, CameraMode.SLOMO -> if (isRecording) stopRecording() else withTimer { startRecording(quick = false) }
             CameraMode.TIMELAPSE -> if (isRecording) stopTimelapse() else withTimer { startTimelapse() }
             CameraMode.PANO -> if (panoRunning) finishPanorama() else startPanorama()
+            CameraMode.SCAN -> scanCapture()
         }
     }
 

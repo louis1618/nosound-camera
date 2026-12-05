@@ -134,9 +134,28 @@ fi
 } > "$OUT/media-after-edit.txt" || true
 gshot 26-library-after-edit
 
+# Document scanner: live mode, then a synthetic page through corner editing, review and saving
+# (PDF to Documents/Silent Camera, pages to Pictures/Scans).
+WAIT=12 shot 27-scan scan
+WAIT=16 shot 28-scan-adjust scan scan-adjust
+WAIT=18 shot 29-scan-review scan scan-review
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es mode scan --es ui scan-save >/dev/null
+sleep 14
+adb exec-out screencap -p > "$OUT/30-scan-save.png" && echo "captured 30-scan-save"
+for i in $(seq 1 20); do
+  adb shell ls /sdcard/Pictures/Scans 2>/dev/null | grep -q jpg && break
+  sleep 3
+done
+adb exec-out screencap -p > "$OUT/31-scan-saved.png" && echo "captured 31-scan-saved"
+mkdir -p "$OUT/scans"
+adb pull "/sdcard/Documents/Silent Camera/." "$OUT/scans" >/dev/null 2>&1 || adb pull "/sdcard/Download/Silent Camera/." "$OUT/scans" >/dev/null 2>&1 || true
+adb pull /sdcard/Pictures/Scans/. "$OUT/scans" >/dev/null 2>&1 || true
+ls -l "$OUT/scans" || true
+
 mkdir -p "$OUT/dcim"; adb pull /sdcard/DCIM/Camera/. "$OUT/dcim" >/dev/null 2>&1 || true
 
 adb logcat -d -b crash > "$OUT/crash.txt" || true
-adb logcat -d -v brief 2>/dev/null | grep -E "^[EW]/" | grep -E "nosoundcamera|CameraController|CameraViewModel|CameraX|Camera2CameraImpl|AndroidRuntime|Recorder|VideoCapture|ImageCapture|Gallery|Coil|ExoPlayer|MediaCodec|Editor|Transformer|VideoFrameProcessor|ExportException" | tail -150 > "$OUT/logcat.txt" || true
+adb logcat -d -v brief 2>/dev/null | grep -E "^[EW]/" | grep -E "nosoundcamera|CameraController|CameraViewModel|CameraX|Camera2CameraImpl|AndroidRuntime|Recorder|VideoCapture|ImageCapture|Gallery|Coil|ExoPlayer|MediaCodec|Editor|Transformer|VideoFrameProcessor|ExportException|Scanner|MlKit|TextRecognizer" | tail -150 > "$OUT/logcat.txt" || true
 echo "== crashes =="; head -60 "$OUT/crash.txt"
 exit 0

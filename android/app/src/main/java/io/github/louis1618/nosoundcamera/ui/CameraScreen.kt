@@ -1,6 +1,9 @@
 package io.github.louis1618.nosoundcamera.ui
 
 import android.app.Activity
+import io.github.louis1618.nosoundcamera.scan.DocumentOverlay
+import io.github.louis1618.nosoundcamera.scan.ScanBar
+import io.github.louis1618.nosoundcamera.scan.ScanLayers
 import android.graphics.Paint
 import android.view.View
 import android.view.WindowManager
@@ -77,6 +80,7 @@ import io.github.louis1618.nosoundcamera.camera.StyleParameters
 import io.github.louis1618.nosoundcamera.camera.StyleRenderer
 import io.github.louis1618.nosoundcamera.camera.PhotoStyle
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 private enum class Gesture { TAP, LONG, HORIZONTAL, VERTICAL, PINCH }
 
@@ -96,6 +100,32 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
         )
     }
     var dial by remember { mutableStateOf(if (uiArg == "exposure") ActiveDial.EXPOSURE else ActiveDial.NONE) }
+    // Test hooks for the document scanner (an emulator camera sees no paper).
+    LaunchedEffect(uiArg) {
+        when (uiArg) {
+            "scan-adjust" -> {
+                delay(2500)
+                vm.scan.addDemoPage(manual = true)
+            }
+            "scan-review" -> {
+                delay(2500)
+                vm.scan.addDemoPage(manual = false, variant = 0)
+                vm.scan.addDemoPage(manual = false, variant = 1)
+                delay(9000)
+                vm.scan.reviewing = true
+            }
+            "scan-save" -> {
+                delay(2500)
+                vm.scan.addDemoPage(manual = false, variant = 0)
+                vm.scan.addDemoPage(manual = false, variant = 1)
+                delay(9000)
+                vm.scan.showSave = true
+                delay(1500)
+                vm.scan.savePdf()
+                vm.scan.saveImages()
+            }
+        }
+    }
     var showSettings by remember { mutableStateOf(uiArg == "settings") }
 
     val previewView = remember {
@@ -242,6 +272,7 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                 if (vm.mode == CameraMode.PORTRAIT) {
                     PortraitHint(vm.portraitActive, stringResource(vm.lighting.title), Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
                 }
+                if (vm.mode == CameraMode.SCAN) DocumentOverlay(vm.scan, streamAspect)
                 if (vm.mode == CameraMode.PANO) {
                     PanoramaGuide(vm.panoRunning, vm.panoProgress, vm.panoPreview, vm.panoDirection)
                 }
@@ -292,6 +323,11 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                             LightingPicker(vm)
                         }
                         mode == CameraMode.PANO -> Spacer(Modifier.height(44.dp))
+                        mode == CameraMode.SCAN -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ZoomControl(vm)
+                            Spacer(Modifier.height(10.dp))
+                            ScanBar(vm.scan)
+                        }
                         else -> ZoomControl(vm)
                     }
                 }
@@ -329,6 +365,7 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                 showSettings = false
                 vm.onSettingsChanged()
             })
+            ScanLayers(vm.scan)
         }
       }
     }

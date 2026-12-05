@@ -10,7 +10,8 @@ enum class CameraMode(@param:StringRes val title: Int) {
     VIDEO(R.string.mode_video),
     PHOTO(R.string.mode_photo),
     PORTRAIT(R.string.mode_portrait),
-    PANO(R.string.mode_pano);
+    PANO(R.string.mode_pano),
+    SCAN(R.string.mode_scan);
 
     val isVideo: Boolean get() = this == VIDEO || this == SLOMO || this == TIMELAPSE
     val isStill: Boolean get() = this == PHOTO || this == PORTRAIT

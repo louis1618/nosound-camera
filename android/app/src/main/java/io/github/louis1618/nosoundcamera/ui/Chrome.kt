@@ -103,6 +103,7 @@ import io.github.louis1618.nosoundcamera.camera.FlashSetting
 import io.github.louis1618.nosoundcamera.camera.NightSetting
 import io.github.louis1618.nosoundcamera.camera.PortraitLighting
 import io.github.louis1618.nosoundcamera.camera.VideoQuality
+import io.github.louis1618.nosoundcamera.scan.ScanStackButton
 import io.github.louis1618.nosoundcamera.util.Haptics
 import kotlin.math.abs
 import kotlin.math.log2
@@ -633,6 +634,8 @@ fun ShutterRow(vm: CameraViewModel, onOpenLast: () -> Unit, modifier: Modifier =
                     size = 50.dp,
                     iconTint = if (vm.isPaused) RecordRed else Color.White,
                 ) { vm.togglePause() }
+            } else if (vm.mode == CameraMode.SCAN && vm.scan.pages.isNotEmpty()) {
+                ScanStackButton(vm.scan)
             } else if (!vm.isRecording) {
                 ThumbnailButton(vm.thumbnail, onOpenLast)
             }
@@ -651,6 +654,15 @@ fun ShutterRow(vm: CameraViewModel, onOpenLast: () -> Unit, modifier: Modifier =
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(34.dp).background(Color.White, CircleShape))
+                }
+            } else if (vm.mode == CameraMode.SCAN) {
+                if (vm.scan.pages.isNotEmpty()) {
+                    GlassButton(
+                        stringResource(R.string.scan_save_count, vm.scan.pages.size),
+                        onClick = { vm.scan.showSave = true },
+                        prominent = true,
+                        accent = CameraYellow,
+                    )
                 }
             } else if (!vm.isRecording && vm.mode != CameraMode.PANO) {
                 GlassIconButton(

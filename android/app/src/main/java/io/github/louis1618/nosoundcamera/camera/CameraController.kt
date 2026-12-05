@@ -283,7 +283,7 @@ class CameraController(private val context: Context) {
         var slomoFps: Int? = null
         val bound: Camera? = try {
             when (cfg.mode) {
-                CameraMode.PHOTO, CameraMode.PORTRAIT -> bindStill(owner, selector, info, cfg, previewUseCase)
+                CameraMode.PHOTO, CameraMode.PORTRAIT, CameraMode.SCAN -> bindStill(owner, selector, info, cfg, previewUseCase)
                 CameraMode.VIDEO -> bindVideo(owner, selector, info, cfg, previewUseCase)
                 CameraMode.SLOMO -> {
                     val result = bindSlowMotion(owner, selector, info, cfg)
@@ -299,7 +299,7 @@ class CameraController(private val context: Context) {
         }
         camera = bound
         if (bound == null) return false
-        val stillSize = imageAnalysis?.takeIf { cfg.engine == StillEngineKind.FRAME && cfg.mode.isStill }?.resolutionInfo?.resolution
+        val stillSize = imageAnalysis?.takeIf { cfg.engine == StillEngineKind.FRAME && (cfg.mode.isStill || cfg.mode == CameraMode.SCAN) }?.resolutionInfo?.resolution
             ?: imageCapture?.resolutionInfo?.resolution
         facts = readFacts(bound.cameraInfo, cfg.front, slomoFps).copy(stillSize = stillSize)
         Log.i(TAG, "bound ${cfg.mode} engine=${cfg.engine} camera=${facts.cameraId} still=$stillSize video=${videoCapture != null}")
@@ -382,8 +382,8 @@ class CameraController(private val context: Context) {
                 .also { imageCapture = it }
         }
         val extras = mutableListOf<UseCase>()
-        if (cfg.mode == CameraMode.PORTRAIT && cfg.engine == StillEngineKind.SYSTEM) {
-            // Small stream for live person segmentation.
+        if ((cfg.mode == CameraMode.PORTRAIT || cfg.mode == CameraMode.SCAN) && cfg.engine == StillEngineKind.SYSTEM) {
+            // Small stream for live person segmentation or document detection.
             val small = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                 .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
