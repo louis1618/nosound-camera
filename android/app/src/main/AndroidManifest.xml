@@ -31,11 +31,11 @@
         android:theme="@style/Theme.SilentCamera"
         tools:targetApi="36">
 
-        <!-- Ask Play services to fetch the Korean/Latin text recognition model at install time
-             (used for searchable scanned PDFs). -->
+        <!-- Ask Play services to fetch the Korean/Latin text recognition and barcode models at
+             install time (Live Text, QR codes, searchable scanned PDFs). -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="ocr_korean" />
+            android:value="ocr_korean,barcode" />
 
         <activity
             android:name=".MainActivity"

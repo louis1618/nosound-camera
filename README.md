@@ -58,8 +58,13 @@ SharedIntents/     CameraCaptureIntent
 
 android/app/src/main/java/io/github/louis1618/nosoundcamera/
   camera/  CameraController(CameraX 바인딩·Camera2 Interop), FrameStillEngine, FrameMerger, SilentPolicy,
-           MediaSaver(MediaStore·EXIF), MotionPhoto, TimeLapseEncoder, PanoramaStitcher, PortraitProcessor, PhotoStyles
-  ui/      CameraScreen, Chrome(상단 바·줌·모드 전환·셔터), Panels(컨트롤·스타일·프로), Overlays, Glass, RulerDial, SettingsScreen
+           MediaSaver(MediaStore·EXIF), MotionPhoto, TimeLapseEncoder, PanoramaStitcher, PortraitProcessor, PhotoStyles,
+           ViewfinderReader(QR·바코드, 라이브 텍스트)
+  ui/      CameraScreen, Chrome(상단 바·줌·모드 전환·셔터), Panels(컨트롤·스타일·프로), Overlays, RulerDial,
+           Glass(머티리얼), GlassComponents(시트·알림·메뉴·툴바·토글·슬라이더 등 공통 컴포넌트), SettingsScreen, LiveTextUi
+  gallery/ GalleryActivity, LibraryScreen(보관함·모음·앨범·검색), ViewerScreen(사진·비디오·Motion Photo 뷰어), MediaRepository
+  editor/  EditorActivity, PhotoEditorScreen·PhotoRenderer·ColorPipeline(사진 편집), VideoEditorScreen·VideoPipeline(Media3 Transformer)
+  scan/    DocumentDetector(검출·정밀화), DocumentProcessing(원근 보정·화질 보정), PdfWriter(OCR 텍스트 레이어 PDF), ScanSession, ScanScreens
   CameraViewModel, MainActivity(+SecureCameraActivity), CameraTileService
 ```
 
@@ -86,7 +91,7 @@ android/app/src/main/java/io/github/louis1618/nosoundcamera/
 | 야간 모드 (자동, 1–10초 조절) | ✅ | ✅ | 🔁 (다중 프레임 스택) |
 | Live Photo | ✅ | ✅ | 🔁 (Motion Photo, 셔터 이전 구간 없음) |
 | 타이머 3/5/10초 | ✅ | ✅ | ✅ |
-| 비율 4:3 / 16:9 / 1:1 | ✅ | ✅ | ✅ |
+| 비율 4:3 / 16:9 / 1:1 / 전체 화면 | ✅ | ✅ | ✅ |
 | 노출 보정 다이얼, AE/AF 잠금(길게 누르기) | ✅ | ✅ | ✅ |
 | 사진 스타일 (16종 + 톤/색상 패드 + 팔레트) | ✅ | 🔁 (Core Image 재현) | 🔁 (컬러 매트릭스 재현) |
 | 격자, 수평계, 전면 미러링 | ✅ | ✅ | ✅ |
@@ -97,6 +102,12 @@ android/app/src/main/java/io/github/louis1618/nosoundcamera/
 | 잠금 화면 실행 / 제어 센터 | ✅ | ✅ (LockedCameraCapture 확장 + ControlWidget) | ✅ (보안 카메라 액티비티 + 빠른 설정 타일) |
 | 렌즈 얼룩 알림 | ✅ | ✅ | ❌ |
 | 프로 수동 조작 (ISO·셔터·WB·MF) | ❌ | — | ✅ (추가 기능) |
+| QR·바코드 인식 (노란 실행 칩) | ✅ | — | ✅ (ML Kit, URL·Wi-Fi·전화·메일·지도·연락처·상품) |
+| 라이브 텍스트 (뷰파인더 텍스트 선택·복사) | ✅ | — | ✅ (ML Kit 한국어·라틴 문자 인식) |
+| 문서 스캔 | 🔁 (메모·파일 앱) | — | ✅ (카메라 SCAN 모드: 실시간 검출, 자동 촬영, 원근 보정, 그림자 제거, 4가지 필터, 검색 가능한 PDF) |
+| 사진 앱 (보관함·모음·앨범·검색·뷰어·정보) | ✅ | 🔁 (사진 앱으로 연결) | ✅ (앱 안의 사진 앱) |
+| 사진 편집 (조정 17종·필터 13종·자르기·회전·마크업·텍스트·모자이크) | ✅ | ❌ | ✅ |
+| 비디오 편집 (트림·분할·복제·속도·볼륨·조정·필터·캔버스·텍스트) | 🔁 (사진 앱은 트림 위주) | ❌ | ✅ (Media3 Transformer로 내보내기) |
 | Liquid Glass UI · 전환 애니메이션 · 햅틱 | ✅ | ✅ (시스템 `glassEffect`) | 🔁 (배경 블러·렌즈 굴절·하이라이트로 재현) |
 
 ---
@@ -121,9 +132,11 @@ android/app/src/main/java/io/github/louis1618/nosoundcamera/
 - **녹화 중 사진**: 미리보기 해상도로 저장합니다.
 - **파노라마**: 메모리 때문에 해상도를 제한합니다(프레임 폭의 최대 6배).
 - **48MP / RAW**: Frame 엔진은 분석 스트림의 최대 해상도가 상한입니다. 대부분 12MP급입니다.
-- **앱 내 미디어 뷰어**: 시스템 갤러리 앱으로 엽니다.
 - **Liquid Glass**: 네이티브 머티리얼이 없어 Backdrop 라이브러리로 블러, 렌즈 굴절, 하이라이트를 재현했습니다. 블러는 API 31 이상, 굴절은 API 33 이상에서만 보이고, 그 아래 버전에서는 반투명 틴트로 표시됩니다.
 - **히스토그램, 렌즈 얼룩 감지**: 없습니다.
+- **비디오 편집 미리보기**: 색 보정은 GPU 효과(Media3)로 미리 봅니다. 기기가 효과 파이프라인을 지원하지 않으면 근사 색 행렬로 미리 보고, 내보낸 결과는 같습니다.
+- **문서 스캔 OCR**: Google Play 서비스의 텍스트 인식 모델을 씁니다. 모델이 없거나 내려받는 중이면 PDF는 이미지만으로 저장됩니다(검색 불가).
+- **QR·라이브 텍스트**: 미리보기 화면을 0.6초마다 읽습니다. 시스템 카메라 앱처럼 센서 스트림을 직접 쓰지 않으므로 인식까지 최대 1초 정도 걸릴 수 있습니다.
 
 ---
 
@@ -143,7 +156,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 - 요구 사항: JDK 17, Android SDK 36.
 - CI(`.github/workflows/android.yml`)가 디버그·릴리스 APK와 에뮬레이터 스크린샷을 아티팩트로 올립니다.
-- 테스트용 실행 인자(`--es mode photo|video|portrait|pano|slomo|timelapse`, `--es ui controls|styles|pro|exposure|settings`)로 원하는 화면을 바로 띄울 수 있습니다.
+- 테스트용 실행 인자(`--es mode photo|video|portrait|pano|slomo|timelapse|scan`, `--es ui controls|styles|pro|exposure|settings|scan-adjust|scan-review|scan-save|livetext-demo`)로 원하는 화면을 바로 띄울 수 있습니다.
+- 단위 테스트: `./gradlew testDebugUnitTest` (파노라마 정합, 편집 색 처리·자르기·비디오 타임라인, 문서 검출·원근·화질 보정·PDF 구조).
 
 ### 자동 검증 현황 (GitHub Actions)
 
@@ -211,4 +225,18 @@ APK는 Actions 실행 결과의 `silent-camera-apk` 아티팩트에서 받을 �
 - Camera2 Interop — https://developer.android.com/reference/androidx/camera/camera2/interop/Camera2Interop
 - Motion Photo 형식 — https://developer.android.com/media/platform/motion-photo-format
 - ML Kit 셀피 분할 — https://developers.google.com/ml-kit/vision/selfie-segmentation/android
+- ML Kit 텍스트 인식 v2 (한국어) — https://developers.google.com/ml-kit/vision/text-recognition/v2/android
+- ML Kit 바코드 스캔 — https://developers.google.com/ml-kit/vision/barcode-scanning/android
+- Media3 Transformer (비디오 편집·내보내기) — https://developer.android.com/media/media3/transformer
+- Media3 ExoPlayer — https://developer.android.com/media/media3/exoplayer
+- Coil 3 (이미지 로딩) — https://coil-kt.github.io/coil/
+- Telephoto (확대·축소 이미지 뷰어) — https://github.com/saket/telephoto
+- MediaStore (공유 저장소 저장) — https://developer.android.com/training/data-storage/shared/media
+
+**문서 스캔 알고리즘**
+- Z. Zhang, L. He, “Whiteboard scanning and image enhancement”, Digital Signal Processing 17(2), 2007 — 원근 사진에서 실제 종이 비율 추정
+- J. Canny, “A Computational Approach to Edge Detection”, IEEE TPAMI, 1986
+- N. Otsu, “A Threshold Selection Method from Gray-Level Histograms”, IEEE TSMC, 1979
+- R. O. Duda, P. E. Hart, “Use of the Hough Transformation to Detect Lines and Curves in Pictures”, CACM, 1972
+- PDF 1.4 규격(ISO 32000) — 보이지 않는 텍스트(렌더링 모드 3)와 ToUnicode CMap으로 검색 가능한 PDF 구성
 - Backdrop (Compose 유리 효과 라이브러리) — https://central.sonatype.com/artifact/io.github.kyant0/backdrop

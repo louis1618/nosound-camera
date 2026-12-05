@@ -1,5 +1,6 @@
 package io.github.louis1618.nosoundcamera.scan
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan2
@@ -94,11 +95,14 @@ class Gray(val w: Int, val h: Int, val px: IntArray) {
 }
 
 /**
- * Finds a document (a bright-ish quadrilateral page, card, receipt or whiteboard) in a small grey
- * frame. Two kinds of candidates — connected Canny edge contours and the brightest region found
- * by Otsu thresholding — are each reduced to the largest quadrilateral on their convex hull, then
- * scored by how much of each side lies on an edge, how large and how rectangular they are.
- * [refine] then fits each side to the strongest edge in a high-resolution image, sub-pixel.
+ * Finds a document (a page, card, receipt or whiteboard) in a small grey frame. Three kinds of
+ * candidates: connected Canny edge contours and the brightest (Otsu) region, each reduced to the
+ * largest quadrilateral on its convex hull; and quadrilaterals built from pairs of straight lines
+ * (a gradient-oriented Hough transform), which recover a side from a partial segment, so pages
+ * with a hidden corner, a finger over an edge or a low-contrast border are still found.
+ * Candidates are scored per side by edge support and by brightness polarity (the page is lighter,
+ * or darker, than its surroundings on every side; a row of text inside the page is not), then by
+ * size and squareness. [refine] fits each side to the strongest edge in a high-resolution image.
  */
 object DocumentDetector {
     class Result(val quad: Quad, val score: Float)
@@ -120,9 +124,11 @@ object DocumentDetector {
         }
         // B: the bright region (paper is usually lighter than the table it's on).
         brightRegion(blurred)?.let { pts -> hullQuad(pts, w, h)?.let { candidates += it } }
+        // C: pairs of straight lines.
+        candidates += houghQuads(houghLines(edges, blurred), w, h)
         var best: Result? = null
         for (q in candidates) {
-            val s = score(q, support, w, h)
+            val s = score(q, support, blurred, w, h)
             if (s > MIN_SCORE && (best == null || s > best.score)) best = Result(q, s)
         }
         return best
@@ -130,17 +136,25 @@ object DocumentDetector {
 
     // MARK: scoring
 
-    fun score(q: Quad, edges: BooleanArray, w: Int, h: Int): Float {
+    fun score(q: Quad, edges: BooleanArray, g: Gray, w: Int, h: Int): Float {
         if (!q.isConvex()) return 0f
         val area = q.area()
         if (area < MIN_AREA || area > 0.995f) return 0f
         val angles = q.angles(w.toFloat(), h.toFloat())
         if (angles.any { it < 40f || it > 140f }) return 0f
         val p = q.points
+        val cx = p.sumOf { it.x.toDouble() }.toFloat() / 4 * (w - 1)
+        val cy = p.sumOf { it.y.toDouble() }.toFloat() / 4 * (h - 1)
+        // Brightness steps across each side (inside minus outside).
+        val steps = (0 until 4).map { sideSteps(g, p[it], p[(it + 1) % 4], cx, cy) }
+        val sign = if (steps.sumOf { s -> s.sumOf { it.toDouble() } } >= 0) 1f else -1f
         var total = 0f
         var worst = 1f
         for (i in 0 until 4) {
-            val s = sideSupport(p[i], p[(i + 1) % 4], edges, w, h)
+            val edge = sideSupport(p[i], p[(i + 1) % 4], edges, w, h)
+            val st = steps[i]
+            val polarity = if (st.isEmpty()) 0.5f else st.count { it * sign > 3f }.toFloat() / st.size
+            val s = 0.5f * edge + 0.5f * polarity
             total += s
             worst = min(worst, s)
         }
@@ -149,6 +163,33 @@ object DocumentDetector {
         // Prefer near-rectangles a little (a page seen at an angle is rarely extreme).
         val squareness = 1f - angles.maxOf { abs(it - 90f) } / 120f
         return support * (0.55f + 0.45f * sqrt(area)) * (0.8f + 0.2f * squareness)
+    }
+
+    /** Inside-minus-outside brightness 3 px either side of the side a→b, along it. */
+    private fun sideSteps(g: Gray, a: P, b: P, cx: Float, cy: Float): FloatArray {
+        val w = g.w
+        val h = g.h
+        val ax = a.x * (w - 1)
+        val ay = a.y * (h - 1)
+        val dx = b.x * (w - 1) - ax
+        val dy = b.y * (h - 1) - ay
+        val len = hypot(dx, dy)
+        if (len < 1f) return FloatArray(0)
+        var nx = -dy / len
+        var ny = dx / len
+        if ((cx - (ax + dx / 2)) * nx + (cy - (ay + dy / 2)) * ny < 0) { nx = -nx; ny = -ny }
+        val off = 3f
+        val n = 40
+        val out = FloatArray(n)
+        var k = 0
+        for (i in 3 until n - 3) {
+            val t = i / (n - 1f)
+            val px = ax + dx * t
+            val py = ay + dy * t
+            if (px < off || py < off || px >= w - off || py >= h - off) continue
+            out[k++] = sample(g, px + nx * off, py + ny * off) - sample(g, px - nx * off, py - ny * off)
+        }
+        return out.copyOf(k)
     }
 
     private fun sideSupport(a: P, b: P, edges: BooleanArray, w: Int, h: Int): Float {
@@ -170,6 +211,86 @@ object DocumentDetector {
     }
 
     // MARK: candidates
+
+    /** A line x·cos θ + y·sin θ = ρ (pixels) with its Hough votes. */
+    class Line(val theta: Float, val rho: Float, val votes: Int)
+
+    private const val THETA_BINS = 90 // 2° each over [0, π)
+
+    /**
+     * Straight lines in [edges]: each edge pixel votes only near its own gradient direction
+     * (±8°), which keeps the accumulator clean; peaks are local maxima over 5×5 bins.
+     */
+    fun houghLines(edges: BooleanArray, g: Gray, maxLines: Int = 24): List<Line> {
+        val w = g.w
+        val h = g.h
+        val diag = hypot(w.toFloat(), h.toFloat()).toInt() + 1
+        val rhoBins = diag + 1 // 2 px each over [-diag, diag]
+        val acc = IntArray(THETA_BINS * rhoBins)
+        val cos = FloatArray(THETA_BINS) { kotlin.math.cos((it + 0.5f) * PI.toFloat() / THETA_BINS) }
+        val sin = FloatArray(THETA_BINS) { kotlin.math.sin((it + 0.5f) * PI.toFloat() / THETA_BINS) }
+        val p = g.px
+        for (y in 1 until h - 1) for (x in 1 until w - 1) {
+            val i = y * w + x
+            if (!edges[i]) continue
+            val gx = (p[i - w + 1] + 2 * p[i + 1] + p[i + w + 1]) - (p[i - w - 1] + 2 * p[i - 1] + p[i + w - 1])
+            val gy = (p[i + w - 1] + 2 * p[i + w] + p[i + w + 1]) - (p[i - w - 1] + 2 * p[i - w] + p[i - w + 1])
+            var th = atan2(gy.toFloat(), gx.toFloat())
+            if (th < 0) th += PI.toFloat()
+            val tb = (th / PI.toFloat() * THETA_BINS).toInt().coerceIn(0, THETA_BINS - 1)
+            for (d in -4..4) {
+                val t = (tb + d + THETA_BINS) % THETA_BINS
+                val r = ((x * cos[t] + y * sin[t] + diag) / 2f).toInt()
+                if (r in 0 until rhoBins) acc[t * rhoBins + r]++
+            }
+        }
+        val minVotes = max(15, (min(w, h) * 0.12f).toInt())
+        val peaks = ArrayList<Line>()
+        for (t in 0 until THETA_BINS) for (r in 0 until rhoBins) {
+            val v = acc[t * rhoBins + r]
+            if (v < minVotes) continue
+            var isMax = true
+            loop@ for (dt in -2..2) for (dr in -2..2) {
+                if (dt == 0 && dr == 0) continue
+                val tt = (t + dt + THETA_BINS) % THETA_BINS
+                val rr = r + dr
+                if (rr !in 0 until rhoBins) continue
+                val o = acc[tt * rhoBins + rr]
+                // Ties go to the first bin so a flat peak yields one line.
+                if (o > v || (o == v && (dt < 0 || (dt == 0 && dr < 0)))) { isMax = false; break@loop }
+            }
+            if (isMax) peaks += Line((t + 0.5f) * PI.toFloat() / THETA_BINS, r * 2f - diag + 1f, v)
+        }
+        return peaks.sortedByDescending { it.votes }.take(maxLines)
+    }
+
+    private fun cross(l1: Line, l2: Line): P? {
+        val a1 = kotlin.math.cos(l1.theta); val b1 = kotlin.math.sin(l1.theta)
+        val a2 = kotlin.math.cos(l2.theta); val b2 = kotlin.math.sin(l2.theta)
+        val det = a1 * b2 - a2 * b1
+        if (abs(det) < 1e-4f) return null
+        return P((l1.rho * b2 - l2.rho * b1) / det, (a1 * l2.rho - a2 * l1.rho) / det)
+    }
+
+    /** Quads from two near-horizontal and two near-vertical lines, corners inside the frame. */
+    fun houghQuads(lines: List<Line>, w: Int, h: Int): List<Quad> {
+        val quarter = PI.toFloat() / 4
+        val horizontal = lines.filter { it.theta >= quarter && it.theta < 3 * quarter }.take(10)
+        val vertical = lines.filter { it.theta < quarter || it.theta >= 3 * quarter }.take(10)
+        val out = ArrayList<Quad>()
+        for (i in horizontal.indices) for (j in i + 1 until horizontal.size) {
+            for (k in vertical.indices) for (l in k + 1 until vertical.size) {
+                val pts = ArrayList<P>(4)
+                for (hl in listOf(horizontal[i], horizontal[j])) for (vl in listOf(vertical[k], vertical[l])) {
+                    val c = cross(hl, vl) ?: break
+                    if (c.x < -0.03f * w || c.x > 1.03f * w || c.y < -0.03f * h || c.y > 1.03f * h) break
+                    pts += P(c.x.coerceIn(0f, w - 1f) / (w - 1), c.y.coerceIn(0f, h - 1f) / (h - 1))
+                }
+                if (pts.size == 4) out += Quad.ordered(pts)
+            }
+        }
+        return out
+    }
 
     /** The largest quadrilateral with corners on the convex hull of [pts] (pixel coords). */
     fun hullQuad(pts: IntArray, w: Int, h: Int): Quad? {

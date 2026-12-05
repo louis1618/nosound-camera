@@ -83,8 +83,10 @@ dependencies {
 
     // Person segmentation for Portrait mode (on-device, bundled model).
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
-    // On-device text recognition (Korean + Latin) for searchable scanned PDFs; the model comes from Play services.
+    // On-device text recognition (Korean + Latin) for Live Text and searchable scanned PDFs; the model comes from Play services.
     implementation("com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.2")
+    // QR and barcode reading in the viewfinder (model from Play services).
+    implementation("com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
     // Liquid Glass style backdrop (blur, refraction, highlight) for Compose.
     implementation("io.github.kyant0:backdrop:1.0.6")
 

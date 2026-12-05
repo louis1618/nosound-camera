@@ -43,7 +43,17 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** One scanned page: the original capture (on disk), its corners, filter and rotation. */
-class ScanPage(val id: Long, val source: File, val sourceW: Int, val sourceH: Int, quad: Quad, val detected: Quad?, filter: ScanFilter) {
+class ScanPage(
+    val id: Long,
+    val source: File,
+    val sourceW: Int,
+    val sourceH: Int,
+    quad: Quad,
+    val detected: Quad?,
+    filter: ScanFilter,
+    /** The lens focal length in pixels of the source image (0 = unknown), for the true page shape. */
+    val focalPx: Float = 0f,
+) {
     var quad by mutableStateOf(quad)
     var filter by mutableStateOf(filter)
     /** Clockwise quarter turns applied after flattening. */
@@ -140,8 +150,11 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
 
     // MARK: pages
 
-    /** Adds a captured (upright) photo: finds the page precisely, then processes it. */
-    fun addCapture(photo: Bitmap, manual: Boolean) {
+    /**
+     * Adds a captured (upright) photo: finds the page precisely, then processes it.
+     * [focalPerLongSide] is the focal length divided by the sensor's long side (0 = unknown).
+     */
+    fun addCapture(photo: Bitmap, manual: Boolean, focalPerLongSide: Float = 0f) {
         val live = liveQuad
         scope.launch {
             val page = withContext(Dispatchers.Default) {
@@ -152,7 +165,7 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
                 file.outputStream().use { src.compress(Bitmap.CompressFormat.JPEG, 95, it) }
                 val detected = detectStill(src) ?: live
                 val quad = detected ?: Quad(P(0.04f, 0.04f), P(0.96f, 0.04f), P(0.96f, 0.96f), P(0.04f, 0.96f))
-                val p = ScanPage(id, file, src.width, src.height, quad, detected, filter)
+                val p = ScanPage(id, file, src.width, src.height, quad, detected, filter, focalPerLongSide * max(src.width, src.height))
                 if (src !== photo) src.recycle()
                 photo.recycle()
                 p
@@ -208,7 +221,7 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
         val px = IntArray(sw * sh)
         src.getPixels(px, 0, sw, 0, 0, sw, sh)
         src.recycle()
-        val (ow, oh) = DocumentGeometry.outputSize(quad, sw, sh, MAX_LONG)
+        val (ow, oh) = DocumentGeometry.outputSize(quad, sw, sh, MAX_LONG, page.focalPx * max(sw, sh) / max(page.sourceW, page.sourceH))
         val warped = DocumentGeometry.warp(px, sw, sh, quad, ow, oh)
         val clean = DocumentEnhancer.apply(warped, ow, oh, filter)
         var bmp = Bitmap.createBitmap(clean, ow, oh, Bitmap.Config.ARGB_8888)

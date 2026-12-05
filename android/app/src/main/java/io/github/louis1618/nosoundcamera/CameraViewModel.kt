@@ -54,6 +54,9 @@ import io.github.louis1618.nosoundcamera.camera.StyleRenderer
 import io.github.louis1618.nosoundcamera.camera.TimeLapseEncoder
 import io.github.louis1618.nosoundcamera.camera.TimerSetting
 import io.github.louis1618.nosoundcamera.camera.VideoQuality
+import io.github.louis1618.nosoundcamera.camera.DetectedCode
+import io.github.louis1618.nosoundcamera.camera.LiveTextFrame
+import io.github.louis1618.nosoundcamera.camera.ViewfinderReader
 import io.github.louis1618.nosoundcamera.scan.ScanSession
 import io.github.louis1618.nosoundcamera.util.DeviceMotion
 import io.github.louis1618.nosoundcamera.util.Haptics
@@ -64,6 +67,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -239,6 +243,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         restorePreservedSettings()
         motion.onOrientationChanged = { applyRotation() }
         viewModelScope.launch { monitorLoop() }
+        viewModelScope.launch { readerLoop() }
     }
 
     private fun restorePreservedSettings() {
@@ -261,6 +266,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun start(owner: LifecycleOwner) {
         this.owner = owner
+        foreground = true
         motion.start()
         if (settings.locationTags) locationTracker.start()
         viewModelScope.launch {
@@ -279,6 +285,9 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun stop() {
+        foreground = false
+        codes = emptyList()
+        liveText = null
         motion.stop()
         locationTracker.stop()
         if (isRecording) {
@@ -289,6 +298,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        reader.close()
         frameEngine.reset()
         controller.release()
         runCatching { portrait.close() }
@@ -402,6 +412,91 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // MARK: codes and Live Text
+
+    private val reader = ViewfinderReader()
+    private var foreground = false
+    /** Codes in view (QR, barcodes); the first one gets the yellow action chip. */
+    var codes by mutableStateOf<List<DetectedCode>>(emptyList()); private set
+    /** The latest preview frame with readable text; enables the Live Text button. */
+    var liveText by mutableStateOf<LiveTextFrame?>(null); private set
+    /** The frozen frame shown full screen for selecting and copying text. */
+    var liveTextOpen by mutableStateOf<LiveTextFrame?>(null)
+
+    private val readsViewfinder: Boolean
+        get() = foreground && started && controller.camera != null && !switching && !cameraError &&
+            (mode == CameraMode.PHOTO || mode == CameraMode.VIDEO || mode == CameraMode.PORTRAIT) &&
+            !isRecording && quickTake == QuickTake.NONE && countdown == 0 && pendingCaptures == 0 &&
+            nightProgress == null && liveTextOpen == null
+
+    /**
+     * Reads a small copy of the preview a few times a second for codes and (every other time,
+     * when no code is in view) for text, like the iPhone camera. Runs on the main thread only to
+     * grab the frame; detection runs in ML Kit's own threads.
+     */
+    private suspend fun readerLoop() {
+        var tick = 0
+        var misses = 0
+        while (true) {
+            delay(600)
+            val wantCodes = settings.scanCodes
+            val wantText = settings.showDetectedText
+            if (!readsViewfinder || (!wantCodes && !wantText)) {
+                if (codes.isNotEmpty()) codes = emptyList()
+                if (liveText != null && liveTextOpen == null) liveText = null
+                continue
+            }
+            val snap = runCatching { previewSnapshot?.invoke() }.getOrNull() ?: continue
+            val small = withContext(Dispatchers.Default) {
+                ImageOps.scaled(snap, 720).also { if (it !== snap) snap.recycle() }
+            }
+            tick++
+            val found = if (wantCodes) reader.codes(small) else emptyList()
+            if (!readsViewfinder) continue
+            // Keep a code through one missed frame so the chip doesn't flicker.
+            if (found.isNotEmpty()) {
+                misses = 0
+                if (codes.isEmpty()) Haptics.tick()
+                codes = found
+            } else if (++misses >= 2) {
+                codes = emptyList()
+            }
+            if (!wantText) {
+                liveText = null
+            } else if (found.isEmpty() && tick % 2 == 0) {
+                val lines = reader.lines(small)
+                if (readsViewfinder) liveText = if (ViewfinderReader.meaningful(lines)) LiveTextFrame(small, lines) else null
+            }
+        }
+    }
+
+    /** Test hook (emulator cameras show no text): Live Text on a rendered sign. */
+    fun liveTextDemo() {
+        viewModelScope.launch {
+            val bmp = withContext(Dispatchers.Default) {
+                val b = Bitmap.createBitmap(720, 960, Bitmap.Config.ARGB_8888)
+                val c = android.graphics.Canvas(b)
+                c.drawColor(0xFF2B3A4A.toInt())
+                val card = android.graphics.Paint().apply { color = 0xFFF5F2EA.toInt() }
+                c.drawRoundRect(70f, 220f, 650f, 760f, 24f, 24f, card)
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1C1C1C.toInt(); textSize = 46f }
+                listOf("무음 카메라", "Silent Camera", "영업시간 09:00 - 18:00", "Tel 02-1234-5678", "www.example.com").forEachIndexed { i, t ->
+                    c.drawText(t, 110f, 320f + i * 95f, p)
+                }
+                b
+            }
+            val lines = reader.lines(bmp)
+            Log.i(TAG, "Live Text demo: ${lines.size} lines: ${lines.joinToString(" | ") { it.text }}")
+            liveTextOpen = LiveTextFrame(bmp, lines)
+        }
+    }
+
+    fun openLiveText() {
+        val frame = liveText ?: return
+        Haptics.tap()
+        liveTextOpen = frame
+    }
+
     // MARK: document scanner
 
     val scan = ScanSession(app, viewModelScope).also { s ->
@@ -457,7 +552,11 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
                 } finally {
                     if (torch) controller.setTorch(false)
                 }
-                scan.addCapture(photo, manual)
+                // Focal length over the sensor's long side, times the current zoom (a crop).
+                val f = facts
+                val zoomRatio = controller.camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+                val focal = if (f.focalLengthMm > 0f && f.sensorWidthMm > 0f) f.focalLengthMm / max(f.sensorWidthMm, f.sensorHeightMm) * zoomRatio else 0f
+                scan.addCapture(photo, manual, focal)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

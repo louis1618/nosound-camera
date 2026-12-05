@@ -313,4 +313,18 @@
     <string name="scan_whole">Whole Image</string>
     <string name="scan_discard">Discard All</string>
     <string name="scan_text_found">Searchable text added</string>
+    <string name="code_open_url">Open “%1$s”</string>
+    <string name="code_join_wifi">Join “%1$s” Network</string>
+    <string name="code_call">Call %1$s</string>
+    <string name="code_email">Email %1$s</string>
+    <string name="code_sms">Message %1$s</string>
+    <string name="code_map">Show Location in Maps</string>
+    <string name="code_contact">Add “%1$s” to Contacts</string>
+    <string name="code_search">Search for %1$s</string>
+    <string name="code_copy">Copy “%1$s”</string>
+    <string name="wifi_password_copied">Password copied. Choose the network to join.</string>
+    <string name="live_text">Live Text</string>
+    <string name="copy_all">Copy All</string>
+    <string name="show_detected_text">Show Detected Text</string>
+    <string name="live_text_hint">Tap a line to copy it</string>
 </resources>

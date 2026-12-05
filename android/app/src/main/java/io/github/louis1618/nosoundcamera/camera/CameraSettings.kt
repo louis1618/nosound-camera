@@ -37,6 +37,7 @@ class CameraSettings(context: Context) {
     var maxResolution by boolPref("maxResolution", false)
     /** Show a chip for QR codes and barcodes the camera sees. */
     var scanCodes by boolPref("scanCodes", true)
+    var showDetectedText by boolPref("showDetectedText", true)
     var volumeForBurst by boolPref("volumeBurst", false)
     var locationTags by boolPref("location", false)
     var haptics by boolPref("haptics", true)

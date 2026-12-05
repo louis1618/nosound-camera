@@ -103,6 +103,10 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
     // Test hooks for the document scanner (an emulator camera sees no paper).
     LaunchedEffect(uiArg) {
         when (uiArg) {
+            "livetext-demo" -> {
+                delay(3000)
+                vm.liveTextDemo()
+            }
             "scan-adjust" -> {
                 delay(2500)
                 vm.scan.addDemoPage(manual = true)
@@ -273,6 +277,11 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                     PortraitHint(vm.portraitActive, stringResource(vm.lighting.title), Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
                 }
                 if (vm.mode == CameraMode.SCAN) DocumentOverlay(vm.scan, streamAspect)
+                if (vm.mode == CameraMode.PHOTO || vm.mode == CameraMode.VIDEO || vm.mode == CameraMode.PORTRAIT) {
+                    // Keep the chip and Live Text button clear of the controls when the preview runs under them.
+                    val covered = max(0.dp, vfTop + vfHeight - (h - bottomInset - 230.dp))
+                    ViewfinderReadings(vm, Modifier.padding(bottom = covered))
+                }
                 if (vm.mode == CameraMode.PANO) {
                     PanoramaGuide(vm.panoRunning, vm.panoProgress, vm.panoPreview, vm.panoDirection)
                 }
@@ -366,6 +375,7 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                 vm.onSettingsChanged()
             })
             ScanLayers(vm.scan)
+            LiveTextScreen(vm)
         }
       }
     }

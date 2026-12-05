@@ -23,10 +23,13 @@ object DocumentGeometry {
     /**
      * Width/height of the real rectangle seen as [q] in a [w]×[h] photo. Uses the projective
      * method of Zhang & He ("Whiteboard scanning and image enhancement", 2007): the focal length
-     * follows from the two vanishing directions, then the ratio from the back-projected sides.
-     * Falls back to averaged side lengths when the view is nearly frontal.
+     * comes from the camera ([focalPx], in pixels of this image) or, if unknown, from the two
+     * vanishing points when both are close enough to measure; failing that a typical phone main
+     * camera (26 mm equivalent, about 0.75 × the long side) is assumed. Then the ratio follows
+     * from the back-projected sides. A tilt about one axis (one pair of sides parallel in the
+     * photo) is exactly the case where the focal length cannot be measured but is still needed.
      */
-    fun aspectRatio(q: Quad, w: Int, h: Int): Float {
+    fun aspectRatio(q: Quad, w: Int, h: Int, focalPx: Float = 0f): Float {
         val cx = w / 2.0
         val cy = h / 2.0
         fun v(p: P) = doubleArrayOf(p.x * w - cx, p.y * h - cy, 1.0)
@@ -43,12 +46,19 @@ object DocumentGeometry {
         val k3 = dot(cross(m1, m4), m2) / dot(cross(m3, m4), m2)
         val n2 = doubleArrayOf(k2 * m2[0] - m1[0], k2 * m2[1] - m1[1], k2 * m2[2] - m1[2])
         val n3 = doubleArrayOf(k3 * m3[0] - m1[0], k3 * m3[1] - m1[1], k3 * m3[2] - m1[2])
-        val zz = n2[2] * n3[2]
-        if (abs(zz) < 1e-9 || !k2.isFinite() || !k3.isFinite()) return simple
-        val f2 = -(n2[0] * n3[0] + n2[1] * n3[1]) / zz
+        if (!k2.isFinite() || !k3.isFinite()) return simple
         val maxDim = max(w, h).toDouble()
-        // A plausible phone focal length is about 0.5–3× the image size; otherwise trust the sides.
-        if (f2 <= 0 || sqrt(f2) < 0.4 * maxDim || sqrt(f2) > 4 * maxDim) return simple
+        val f2 = if (focalPx > 0f) {
+            focalPx.toDouble() * focalPx
+        } else {
+            // How near each vanishing point is (image size / its distance from the centre).
+            val near2 = abs(n2[2]) * maxDim / hypot(n2[0], n2[1]).coerceAtLeast(1e-9)
+            val near3 = abs(n3[2]) * maxDim / hypot(n3[0], n3[1]).coerceAtLeast(1e-9)
+            val zz = n2[2] * n3[2]
+            val measured = if (abs(zz) > 1e-12) -(n2[0] * n3[0] + n2[1] * n3[1]) / zz else -1.0
+            val plausible = measured > 0 && sqrt(measured) in (0.4 * maxDim)..(4 * maxDim)
+            if (min(near2, near3) >= 0.05 && plausible) measured else (0.75 * maxDim).let { it * it }
+        }
         val num = n2[0] * n2[0] + n2[1] * n2[1] + f2 * n2[2] * n2[2]
         val den = n3[0] * n3[0] + n3[1] * n3[1] + f2 * n3[2] * n3[2]
         if (den <= 0) return simple
@@ -61,8 +71,8 @@ object DocumentGeometry {
     private fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
     /** Output size: the page's resolution in the photo, with its true aspect, capped at [maxLong]. */
-    fun outputSize(q: Quad, w: Int, h: Int, maxLong: Int): Pair<Int, Int> {
-        val ratio = aspectRatio(q, w, h)
+    fun outputSize(q: Quad, w: Int, h: Int, maxLong: Int, focalPx: Float = 0f): Pair<Int, Int> {
+        val ratio = aspectRatio(q, w, h, focalPx)
         val left = hypot((q.bl.x - q.tl.x) * w, (q.bl.y - q.tl.y) * h)
         val right = hypot((q.br.x - q.tr.x) * w, (q.br.y - q.tr.y) * h)
         val top = hypot((q.tr.x - q.tl.x) * w, (q.tr.y - q.tl.y) * h)

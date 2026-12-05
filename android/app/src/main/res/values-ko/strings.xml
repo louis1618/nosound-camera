@@ -313,4 +313,18 @@
     <string name="scan_whole">전체 이미지</string>
     <string name="scan_discard">모두 삭제</string>
     <string name="scan_text_found">검색 가능한 텍스트를 추가했습니다</string>
+    <string name="code_open_url">“%1$s” 열기</string>
+    <string name="code_join_wifi">“%1$s” 네트워크에 연결</string>
+    <string name="code_call">%1$s에 전화 걸기</string>
+    <string name="code_email">%1$s에 이메일 보내기</string>
+    <string name="code_sms">%1$s에 메시지 보내기</string>
+    <string name="code_map">지도에서 위치 보기</string>
+    <string name="code_contact">“%1$s” 연락처에 추가</string>
+    <string name="code_search">%1$s 검색</string>
+    <string name="code_copy">“%1$s” 복사</string>
+    <string name="wifi_password_copied">암호를 복사했습니다. 연결할 네트워크를 선택하세요.</string>
+    <string name="live_text">라이브 텍스트</string>
+    <string name="copy_all">모두 복사</string>
+    <string name="show_detected_text">감지된 텍스트 보기</string>
+    <string name="live_text_hint">줄을 탭하면 복사됩니다</string>
 </resources>

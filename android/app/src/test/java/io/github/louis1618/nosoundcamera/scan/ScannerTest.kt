@@ -77,6 +77,21 @@ class ScannerTest {
     }
 
     @Test
+    fun recoversHiddenCorner() {
+        // A finger over the bottom-right corner: the corner is rebuilt from the two side lines.
+        val q = Quad(P(0.2f, 0.15f), P(0.8f, 0.17f), P(0.83f, 0.85f), P(0.17f, 0.83f))
+        val g = scene(270, 360, q, seed = 4)
+        for (y in 0 until 360) for (x in 0 until 270) {
+            val dx = (x - 0.83f * 270) / (0.11f * 270)
+            val dy = (y - 0.85f * 360) / (0.09f * 360)
+            if (dx * dx + dy * dy < 1f) g.px[y * 270 + x] = 140 + (10 * sin(x / 3.0)).toInt()
+        }
+        val r = DocumentDetector.detect(g)
+        assertNotNull("no page found", r)
+        assertTrue("corner error ${r!!.quad.distance(q)}", r.quad.distance(q) < 0.03f)
+    }
+
+    @Test
     fun findsNothingInEmptyTable() {
         val rnd = Random(3)
         val px = IntArray(270 * 360) { 90 + rnd.nextInt(-8, 9) }
@@ -140,6 +155,16 @@ class ScannerTest {
             val q = projectedPage(a4, tx, ty, w, h, f = 3200.0)
             val r = DocumentGeometry.aspectRatio(q, w, h)
             assertTrue("tilt $tx/$ty: ratio $r vs $a4", abs(r - a4) / a4 < 0.04f)
+        }
+    }
+
+    @Test
+    fun knownFocalLengthGivesExactAspect() {
+        val a4 = 210f / 297f
+        for ((tx, ty) in listOf(25.0 to 0.0, 40.0 to 0.0, 0.0 to 35.0, 30.0 to 15.0)) {
+            val q = projectedPage(a4, tx, ty, 3000, 4000, f = 3200.0)
+            val r = DocumentGeometry.aspectRatio(q, 3000, 4000, focalPx = 3200f)
+            assertEquals("tilt $tx/$ty", a4, r, a4 * 0.005f)
         }
     }
 

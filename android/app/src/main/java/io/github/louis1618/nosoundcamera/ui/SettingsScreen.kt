@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MotionPhotosOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Straighten
@@ -95,6 +96,7 @@ fun SettingsSheet(vm: CameraViewModel, visible: Boolean, onClose: () -> Unit) {
             row { GlassSwitchRow(stringResource(R.string.faster_shooting), s.prioritizeFasterShooting, { s.prioritizeFasterShooting = it }, icon = Icons.Rounded.Speed, iconColor = IosOrange) }
             row { GlassSwitchRow(stringResource(R.string.volume_burst), s.volumeForBurst, { s.volumeForBurst = it }, icon = Icons.Rounded.VolumeUp, iconColor = IosBlue) }
             row { GlassSwitchRow(stringResource(R.string.scan_codes), s.scanCodes, { s.scanCodes = it }, icon = Icons.Rounded.QrCodeScanner, iconColor = IosGreen) }
+            row { GlassSwitchRow(stringResource(R.string.show_detected_text), s.showDetectedText, { s.showDetectedText = it }, icon = Icons.Rounded.TextFields, iconColor = IosBlue) }
             row {
                     GlassSwitchRow(stringResource(R.string.location), s.locationTags, { enable ->
                         if (enable) locationPermission.launch(AppPermissions.location) else s.locationTags = false
