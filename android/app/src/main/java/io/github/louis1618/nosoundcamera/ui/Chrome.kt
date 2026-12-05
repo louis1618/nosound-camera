@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -256,78 +257,68 @@ private fun FormatBadge(text: String, onClick: () -> Unit) {
 
 // MARK: zoom
 
+/**
+ * Lens buttons plus a zoom dial that appears while zooming (One UI and iPhone style). Pinching
+ * the viewfinder, dragging across the buttons and dragging the dial all drive the same zoom
+ * value, so the dial follows a pinch and a pinch continues from where the dial was left.
+ */
 @Composable
 fun ZoomControl(vm: CameraViewModel, modifier: Modifier = Modifier) {
-    val facts = vm.facts
-    if (facts.maxZoom <= 1.01f && facts.minZoom >= 0.99f) return
-    var dialVisible by remember { mutableStateOf(false) }
-    var hideJob by remember { mutableStateOf<Job?>(null) }
-    val scope = rememberCoroutineScope()
-    fun scheduleHide() {
-        hideJob?.cancel()
-        hideJob = scope.launch {
-            delay(1600)
-            dialVisible = false
-        }
-    }
-    val lo = log2(facts.minZoom.coerceAtLeast(0.1f))
-    val hi = log2(facts.maxZoom.coerceAtLeast(facts.minZoom + 0.1f))
-
-    AnimatedContent(
-        targetState = dialVisible,
-        transitionSpec = { (fadeIn(tween(180)) + scaleIn(initialScale = 0.9f)) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.9f)) },
-        modifier = modifier,
-        label = "zoom",
-    ) { showDial ->
-        if (showDial) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .glass(RoundedCornerShape(28.dp))
-                    .padding(vertical = 8.dp),
-            ) {
-                RulerDial(
-                    value = log2(vm.zoom.coerceAtLeast(0.1f)),
-                    range = lo..hi,
-                    label = zoomLabel(vm.zoom, active = true),
-                    pointsPerUnit = 70f,
-                    minorStep = 0.1f,
-                    majorMarks = facts.zoomStops.map { log2(it) },
-                    markLabel = { v -> zoomLabel(2f.pow(v), active = false) },
-                    onChange = { v ->
-                        hideJob?.cancel()
-                        vm.zoomTo(2f.pow(v))
+    val range = vm.zoomRange
+    if (range.endInclusive - range.start < 0.02f) return
+    val stops = vm.zoomStops
+    val lo = log2(range.start.coerceAtLeast(0.1f))
+    val hi = log2(range.endInclusive.coerceAtLeast(range.start + 0.1f))
+    val density = LocalDensity.current
+    val pxPerUnit = with(density) { 70.dp.toPx() }
+    val zoomNow by rememberUpdatedState(vm.zoom)
+    val stopsNow by rememberUpdatedState(stops)
+    val dialAlpha by animateFloatAsState(if (vm.zoomInteracting) 1f else 0f, tween(180), label = "zoomDial")
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(76.dp)
+            .pointerInput(lo, hi) {
+                var value = 0f
+                var lastStop = Float.NaN
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        value = log2(zoomNow.coerceAtLeast(0.1f))
+                        vm.beginZoomInteraction()
+                        Haptics.tap()
                     },
-                    onEnd = { scheduleHide() },
-                )
-            }
-        } else {
+                    onDragEnd = { vm.endZoomInteraction() },
+                    onDragCancel = { vm.endZoomInteraction() },
+                ) { change, dx ->
+                    change.consume()
+                    value = (value - dx / pxPerUnit).coerceIn(lo, hi)
+                    val near = stopsNow.firstOrNull { abs(log2(it) - value) < 0.025f }
+                    if (near != null && near != lastStop) {
+                        lastStop = near
+                        Haptics.tick()
+                    } else if (near == null) {
+                        lastStop = Float.NaN
+                    }
+                    vm.zoomTo(2f.pow(value))
+                }
+            },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        if (dialAlpha < 0.99f) {
             Row(
                 Modifier
-                    .glass(capsule())
-                    .padding(4.dp)
-                    .pointerInput(lo, hi) {
-                        var base = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                base = log2(vm.zoom)
-                                Haptics.tap()
-                                dialVisible = true
-                                hideJob?.cancel()
-                            },
-                            onDragEnd = { scheduleHide() },
-                        ) { change, dx ->
-                            change.consume()
-                            base = (base - dx / 220f).coerceIn(lo, hi)
-                            vm.zoomTo(2f.pow(base))
-                        }
-                    },
+                    .graphicsLayer {
+                        alpha = 1f - dialAlpha
+                        scaleX = 1f - 0.1f * dialAlpha
+                        scaleY = 1f - 0.1f * dialAlpha
+                    }
+                    .glass(capsule(), style = GlassStyle.Clear)
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val active = facts.zoomStops.lastOrNull { it <= vm.zoom + 0.01f } ?: facts.zoomStops.first()
-                for (stop in facts.zoomStops) {
+                val active = stops.lastOrNull { it <= vm.zoom + 0.01f } ?: stops.first()
+                for (stop in stops) {
                     val isActive = stop == active
                     val size by animateDpAsState(if (isActive) 40.dp else 34.dp, label = "stopSize")
                     Box(
@@ -347,6 +338,32 @@ fun ZoomControl(vm: CameraViewModel, modifier: Modifier = Modifier) {
                         )
                     }
                 }
+            }
+        }
+        if (dialAlpha > 0.01f) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .graphicsLayer {
+                        alpha = dialAlpha
+                        scaleX = 0.92f + 0.08f * dialAlpha
+                        scaleY = 0.92f + 0.08f * dialAlpha
+                    }
+                    .glass(RoundedCornerShape(28.dp), style = GlassStyle.Regular)
+                    .padding(vertical = 6.dp),
+            ) {
+                RulerDial(
+                    value = log2(vm.zoom.coerceAtLeast(0.1f)),
+                    range = lo..hi,
+                    label = zoomLabel(vm.zoom, active = true),
+                    pointsPerUnit = 70f,
+                    minorStep = 0.1f,
+                    majorMarks = stops.map { log2(it) },
+                    markLabel = { v -> zoomLabel(2f.pow(v), active = false) },
+                    interactive = false,
+                    onChange = { },
+                )
             }
         }
     }

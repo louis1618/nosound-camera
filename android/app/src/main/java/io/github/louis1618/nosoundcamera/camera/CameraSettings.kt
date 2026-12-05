@@ -33,6 +33,10 @@ class CameraSettings(context: Context) {
 
     // Photo capture
     var prioritizeFasterShooting by boolPref("fasterShooting", true)
+    /** Highest-resolution stills (slower, bigger files), like Resolution Control on iPhone. */
+    var maxResolution by boolPref("maxResolution", false)
+    /** Show a chip for QR codes and barcodes the camera sees. */
+    var scanCodes by boolPref("scanCodes", true)
     var volumeForBurst by boolPref("volumeBurst", false)
     var locationTags by boolPref("location", false)
     var haptics by boolPref("haptics", true)

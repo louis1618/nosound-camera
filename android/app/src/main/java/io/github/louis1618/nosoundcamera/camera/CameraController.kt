@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -34,6 +35,7 @@ import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionFilter
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -58,6 +60,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.log2
+import kotlin.math.sqrt
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -114,7 +117,21 @@ data class CameraFacts(
     val frameRates: List<Int> = listOf(30),
     val lowLightBoost: Boolean = false,
     val stillSize: Size? = null,
+    /** Focal length and sensor size (mm) of the bound lens, for the panorama's gyro model. */
+    val focalLengthMm: Float = 0f,
+    val sensorWidthMm: Float = 0f,
+    val sensorHeightMm: Float = 0f,
+    val cameraId: String? = null,
 )
+
+/**
+ * A back lens the app can switch to. [ratio] is its zoom relative to the main (1×) lens;
+ * [cameraId] null means the default (possibly logical multi-) camera.
+ */
+data class Lens(val cameraId: String?, val ratio: Float, val minZoom: Float, val maxZoom: Float) {
+    val virtualMin: Float get() = ratio * minZoom
+    val virtualMax: Float get() = ratio * maxZoom
+}
 
 /**
  * Owns the CameraX session: builds the use cases for each mode, binds them, and exposes
@@ -133,6 +150,9 @@ class CameraController(private val context: Context) {
         val slomoFps: Int,
         val mirrorFront: Boolean,
         val fasterShooting: Boolean,
+        val maxResolution: Boolean = false,
+        /** A specific back lens (ultra wide, telephoto) instead of the default camera. */
+        val cameraId: String? = null,
     )
 
     private val mainExecutor = ContextCompat.getMainExecutor(context)
@@ -180,6 +200,61 @@ class CameraController(private val context: Context) {
 
     fun hasFrontCamera(): Boolean = runCatching { provider?.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) == true }.getOrDefault(false)
 
+    /**
+     * Back lenses: the default camera plus separate ultra-wide or telephoto cameras that its own
+     * zoom range does not reach (many phones expose those only as separate camera IDs).
+     */
+    fun lensCatalog(): List<Lens> {
+        val provider = provider ?: return emptyList()
+        val main = runCatching { provider.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrNull() ?: return emptyList()
+        val mainZoom = main.zoomState.value
+        val mainLens = Lens(null, 1f, mainZoom?.minZoomRatio ?: 1f, mainZoom?.maxZoomRatio ?: 1f)
+        val mainEq = equivalentFocal(main) ?: return listOf(mainLens)
+        val mainId = runCatching { Camera2CameraInfo.from(main).cameraId }.getOrNull()
+        val logicalTele = runCatching { main.physicalCameraInfos }.getOrNull().orEmpty()
+            .any { runCatching { it.intrinsicZoomRatio }.getOrDefault(1f) > 1.4f }
+        val others = provider.availableCameraInfos.filter { info ->
+            info.lensFacing == CameraSelector.LENS_FACING_BACK &&
+                runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull().let { it != null && it != mainId }
+        }
+        var wide: Lens? = null
+        var tele: Lens? = null
+        for (info in others) {
+            val c2 = Camera2CameraInfo.from(info)
+            val caps = c2.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: continue
+            if (!caps.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)) continue
+            val map = c2.getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: continue
+            val biggest = map.getOutputSizes(ImageFormat.YUV_420_888)?.maxOfOrNull { it.width.toLong() * it.height } ?: 0L
+            if (biggest < 1_900_000L) continue // depth or macro helper sensors
+            val eq = equivalentFocal(info) ?: continue
+            val ratio = (eq / mainEq * 10).toInt() / 10f
+            val z = info.zoomState.value
+            val lens = Lens(c2.cameraId, ratio, z?.minZoomRatio ?: 1f, z?.maxZoomRatio ?: 1f)
+            when {
+                ratio in 0.3f..0.9f && mainLens.minZoom > 0.95f -> if (wide == null || ratio < wide.ratio) wide = lens
+                ratio in 1.6f..12f && !logicalTele -> if (tele == null || ratio > tele.ratio) tele = lens
+            }
+        }
+        return listOfNotNull(wide, mainLens, tele)
+    }
+
+    private fun equivalentFocal(info: CameraInfo): Float? {
+        val c2 = Camera2CameraInfo.from(info)
+        val focal = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return null
+        val size = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null
+        val diag = sqrt(size.width * size.width + size.height * size.height)
+        if (focal <= 0f || diag <= 0f) return null
+        return focal * 43.27f / diag
+    }
+
+    private fun selectorFor(cfg: Config): CameraSelector {
+        val id = cfg.cameraId
+        if (cfg.front || id == null) return if (cfg.front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        return CameraSelector.Builder()
+            .addCameraFilter { infos -> infos.filter { runCatching { Camera2CameraInfo.from(it).cameraId }.getOrNull() == id } }
+            .build()
+    }
+
     fun unbind() {
         provider?.unbindAll()
         camera = null
@@ -188,8 +263,13 @@ class CameraController(private val context: Context) {
     /** Binds the use cases for [cfg]. Returns false when the camera could not be opened. */
     fun bind(owner: LifecycleOwner, cfg: Config): Boolean {
         val provider = provider ?: return false
-        val selector = if (cfg.front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-        val info = runCatching { provider.getCameraInfo(selector) }.getOrNull() ?: return false
+        var selector = selectorFor(cfg)
+        var info = runCatching { provider.getCameraInfo(selector) }.getOrNull()
+        if (info == null && cfg.cameraId != null) {
+            selector = CameraSelector.DEFAULT_BACK_CAMERA
+            info = runCatching { provider.getCameraInfo(selector) }.getOrNull()
+        }
+        if (info == null) return false
         provider.unbindAll()
         imageCapture = null
         imageAnalysis = null
@@ -219,7 +299,10 @@ class CameraController(private val context: Context) {
         }
         camera = bound
         if (bound == null) return false
-        facts = readFacts(bound.cameraInfo, cfg.front, slomoFps)
+        val stillSize = imageAnalysis?.takeIf { cfg.engine == StillEngineKind.FRAME && cfg.mode.isStill }?.resolutionInfo?.resolution
+            ?: imageCapture?.resolutionInfo?.resolution
+        facts = readFacts(bound.cameraInfo, cfg.front, slomoFps).copy(stillSize = stillSize)
+        Log.i(TAG, "bound ${cfg.mode} engine=${cfg.engine} camera=${facts.cameraId} still=$stillSize video=${videoCapture != null}")
         return true
     }
 
@@ -235,10 +318,29 @@ class CameraController(private val context: Context) {
         return builder.build().also { it.setSurfaceProvider(surfaceProvider) }
     }
 
-    private fun highestSelector(aspect: AspectRatioStrategy) = ResolutionSelector.Builder()
-        .setAspectRatioStrategy(aspect)
-        .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
-        .build()
+    /**
+     * Largest still size for [format] that is at most [maxPixels] and still streams at a usable
+     * rate. Some phones list 50–200 MP YUV sizes; streaming those for the frame engine stalls the
+     * camera (and every capture with it), so they are left out.
+     */
+    private fun stillSelector(info: CameraInfo, format: Int, maxPixels: Long, maxFrameNs: Long?): ResolutionSelector {
+        val map = runCatching {
+            Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        }.getOrNull()
+        val filter = ResolutionFilter { sizes, _ ->
+            val fits = sizes.filter { size ->
+                val pixels = size.width.toLong() * size.height
+                val frameNs = if (maxFrameNs == null || map == null) 0L else runCatching { map.getOutputMinFrameDuration(format, size) }.getOrDefault(0L)
+                pixels <= maxPixels && (maxFrameNs == null || frameNs <= maxFrameNs)
+            }
+            fits.ifEmpty { sizes.filter { it.width.toLong() * it.height <= maxPixels }.ifEmpty { sizes } }
+        }
+        return ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .setResolutionFilter(filter)
+            .build()
+    }
 
     private fun analysis(selector: ResolutionSelector, rotation: Int): ImageAnalysis {
         val a = ImageAnalysis.Builder()
@@ -261,7 +363,10 @@ class CameraController(private val context: Context) {
     private fun bindStill(owner: LifecycleOwner, selector: CameraSelector, info: CameraInfo, cfg: Config, preview: Preview): Camera {
         val provider = provider!!
         val still: UseCase = when (cfg.engine) {
-            StillEngineKind.FRAME -> analysis(highestSelector(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY), cfg.rotation).also { imageAnalysis = it }
+            StillEngineKind.FRAME -> analysis(
+                stillSelector(info, ImageFormat.YUV_420_888, if (cfg.maxResolution) 26_000_000L else 12_700_000L, 66_700_000L),
+                cfg.rotation,
+            ).also { imageAnalysis = it }
             StillEngineKind.SYSTEM -> ImageCapture.Builder()
                 .setCaptureMode(
                     when {
@@ -270,7 +375,7 @@ class CameraController(private val context: Context) {
                         else -> ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
                     }
                 )
-                .setResolutionSelector(highestSelector(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY))
+                .setResolutionSelector(stillSelector(info, ImageFormat.JPEG, if (cfg.maxResolution) Long.MAX_VALUE else 25_000_000L, null))
                 .setJpegQuality(95)
                 .setTargetRotation(cfg.rotation)
                 .build()
@@ -299,19 +404,40 @@ class CameraController(private val context: Context) {
         attempts += extras
         if (extras.isNotEmpty()) attempts += emptyList<UseCase>()
         var failure: Exception? = null
+        var best: Long = 0
         for ((index, set) in attempts.withIndex()) {
             try {
                 if (index > 0) provider.unbindAll()
                 @Suppress("UNCHECKED_CAST")
                 videoCapture = set.firstOrNull { it is VideoCapture<*> } as VideoCapture<Recorder>?
                 if (cfg.engine == StillEngineKind.SYSTEM && set.none { it is ImageAnalysis }) imageAnalysis = null
-                return provider.bindToLifecycle(owner, selector, *(listOf(preview, still) + set).toTypedArray())
+                val cam = provider.bindToLifecycle(owner, selector, *(listOf(preview, still) + set).toTypedArray())
+                // An extra stream can make the device lower the still stream; Live Photos are not
+                // worth a smaller photo, so then try without it.
+                val size = (still as? ImageAnalysis)?.resolutionInfo?.resolution ?: (still as? ImageCapture)?.resolutionInfo?.resolution
+                val pixels = size?.let { it.width.toLong() * it.height } ?: 0L
+                if (index == 0) best = maxStillPixels(info, cfg)
+                val last = index == attempts.lastIndex
+                if (!last && set.any { it is VideoCapture<*> } && best > 0 && pixels in 1 until (best * 6 / 10)) {
+                    Log.w(TAG, "still stream reduced to $size with a clip stream; retrying without it")
+                    continue
+                }
+                return cam
             } catch (e: Exception) {
                 Log.w(TAG, "still binding attempt $index (${set.size} extra streams) failed", e)
                 failure = e
             }
         }
         throw failure ?: IllegalStateException("no binding")
+    }
+
+    private fun maxStillPixels(info: CameraInfo, cfg: Config): Long {
+        val map = runCatching {
+            Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        }.getOrNull() ?: return 0L
+        val format = if (cfg.engine == StillEngineKind.FRAME) ImageFormat.YUV_420_888 else ImageFormat.JPEG
+        val cap = if (cfg.engine == StillEngineKind.FRAME) (if (cfg.maxResolution) 26_000_000L else 12_700_000L) else Long.MAX_VALUE
+        return map.getOutputSizes(format)?.map { it.width.toLong() * it.height }?.filter { it <= cap }?.maxOrNull() ?: 0L
     }
 
     private fun bindVideo(owner: LifecycleOwner, selector: CameraSelector, info: CameraInfo, cfg: Config, preview: Preview): Camera {
@@ -404,6 +530,8 @@ class CameraController(private val context: Context) {
         val minFocus = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
         val orientation = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
         val active = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: Rect(0, 0, 4000, 3000)
+        val focal = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
+        val physical = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
         val videoCaps = runCatching { Recorder.getVideoCapabilities(info) }.getOrNull()
         val qualities = videoCaps?.getSupportedQualities(DynamicRange.SDR).orEmpty().mapNotNull {
             when (it) {
@@ -434,6 +562,10 @@ class CameraController(private val context: Context) {
             videoQualities = qualities,
             frameRates = rates.ifEmpty { listOf(30) },
             lowLightBoost = info.isLowLightBoostSupported,
+            focalLengthMm = focal,
+            sensorWidthMm = physical?.width ?: 0f,
+            sensorHeightMm = physical?.height ?: 0f,
+            cameraId = runCatching { c2.cameraId }.getOrNull(),
         )
     }
 

@@ -114,4 +114,22 @@
     <string name="device">기기</string>
     <string name="version">버전</string>
     <string name="tile_label">무음 카메라</string>
+    <string name="fail_memory">메모리 부족</string>
+    <string name="fail_storage_permission">저장소 접근이 거부됨</string>
+    <string name="fail_storage">저장소에 쓸 수 없음</string>
+    <string name="fail_camera">카메라가 준비되지 않음</string>
+    <string name="photo_resolution">사진 해상도</string>
+    <string name="resolution_standard">표준</string>
+    <string name="resolution_max">최대</string>
+    <string name="scan_codes">QR 코드 스캔</string>
+    <string name="preserve_footer">마지막으로 사용한 모드, 크리에이티브 제어, 노출, Live Photo 설정을 재설정하지 않고 유지합니다.</string>
+    <string name="permissions">접근 권한</string>
+    <string name="permissions_footer">사진은 저장소 권한 없이도 저장됩니다. 사진 보관함 접근을 허용하면 사진 앱에서 모든 사진과 비디오를 보고 편집할 수 있습니다.</string>
+    <string name="photo_access">사진 보관함</string>
+    <string name="access_full">전체 접근</string>
+    <string name="access_limited">선택한 항목</string>
+    <string name="access_none">직접 찍은 항목만</string>
+    <string name="system_settings">앱 설정</string>
+    <string name="lenses">렌즈</string>
+    <string name="live_photo_state">Live Photo</string>
 </resources>

@@ -23,12 +23,17 @@ enum class CameraMode(@param:StringRes val title: Int) {
 
 enum class FlashSetting { AUTO, ON, OFF }
 
+/** Photo aspect ratios. [widthOverHeight] is for a portrait photo; FULL follows the screen. */
 enum class AspectRatio(val label: String, val widthOverHeight: Float) {
     RATIO_4_3("4:3", 3f / 4f),
     RATIO_16_9("16:9", 9f / 16f),
-    RATIO_1_1("1:1", 1f);
+    RATIO_1_1("1:1", 1f),
+    FULL("Full", 0f);
 
     fun next(): AspectRatio = entries[(ordinal + 1) % entries.size]
+
+    /** Portrait width/height, with [screen] (width/height of the display) for FULL. */
+    fun portraitRatio(screen: Float): Float = if (this == FULL) screen else widthOverHeight
 }
 
 enum class TimerSetting(val seconds: Int) {

@@ -48,6 +48,7 @@ import io.github.louis1618.nosoundcamera.camera.SavedMedia
 import io.github.louis1618.nosoundcamera.camera.StillEnginePreference
 import io.github.louis1618.nosoundcamera.ui.CameraScreen
 import io.github.louis1618.nosoundcamera.ui.CameraYellow
+import io.github.louis1618.nosoundcamera.util.AppPermissions
 
 /**
  * The camera. Launch extras (for tests and screenshots): `mode` (photo, video, portrait, pano,
@@ -85,15 +86,27 @@ open class MainActivity : ComponentActivity() {
             var granted by remember { mutableStateOf(hasCameraPermission()) }
             val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
                 granted = result[Manifest.permission.CAMERA] == true || hasCameraPermission()
+                vm.onPermissionsChanged()
             }
             LaunchedEffect(Unit) {
-                if (!granted) launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                // Camera and microphone are required; the photo library is asked for in the same
+                // sequence (once) so the gallery and thumbnails can show the whole library.
+                val prefs = getSharedPreferences("permissions", MODE_PRIVATE)
+                val askedMedia = prefs.getBoolean("askedMedia", false)
+                val missing = AppPermissions.launch.filter { !AppPermissions.granted(this@MainActivity, it) }
+                val needed = if (askedMedia) missing.filter { it in AppPermissions.camera } else missing
+                if (needed.isNotEmpty() && !secure) {
+                    prefs.edit().putBoolean("askedMedia", true).apply()
+                    launcher.launch(needed.toTypedArray())
+                } else if (!granted) {
+                    launcher.launch(AppPermissions.camera)
+                }
             }
             if (granted) {
                 LaunchedEffect(Unit) { startCamera() }
                 CameraScreen(vm, uiArg, onOpenMedia = ::openMedia)
             } else {
-                PermissionScreen { launcher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
+                PermissionScreen { launcher.launch(AppPermissions.camera) }
             }
         }
     }

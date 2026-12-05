@@ -46,6 +46,8 @@ fun RulerDial(
     majorMarks: List<Float> = emptyList(),
     markLabel: (Float) -> String? = { null },
     tint: Color = CameraYellow,
+    /** False when a parent handles the drag (the zoom control keeps one gesture across states). */
+    interactive: Boolean = true,
     onChange: (Float) -> Unit,
     onEnd: () -> Unit = {},
 ) {
@@ -62,7 +64,8 @@ fun RulerDial(
             Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .pointerInput(range) {
+                .pointerInput(range, interactive) {
+                    if (!interactive) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragEnd = { end() },
                         onDragCancel = { end() },

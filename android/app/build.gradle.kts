@@ -42,6 +42,11 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+
+    testOptions {
+        unitTests.all { it.maxHeapSize = "2g" }
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {
@@ -80,4 +85,6 @@ dependencies {
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     // Liquid Glass style backdrop (blur, refraction, highlight) for Compose.
     implementation("io.github.kyant0:backdrop:1.0.6")
+
+    testImplementation("junit:junit:4.13.2")
 }

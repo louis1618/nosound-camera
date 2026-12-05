@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -146,33 +147,34 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
         }
     }
 
-    BackHandler(enabled = panel != Panel.NONE || dial != ActiveDial.NONE || showSettings) {
-        when {
-            showSettings -> { showSettings = false; vm.onSettingsChanged() }
-            panel != Panel.NONE -> panel = Panel.NONE
-            else -> dial = ActiveDial.NONE
-        }
+    BackHandler(enabled = !showSettings && (panel != Panel.NONE || dial != ActiveDial.NONE)) {
+        if (panel != Panel.NONE) panel = Panel.NONE else dial = ActiveDial.NONE
     }
 
     CompositionLocalProvider(
         LocalBackdrop provides backdrop,
         LocalDeviceOrientation provides vm.motion.orientation,
     ) {
+      GlassOverlayHost {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val insets = WindowInsets.systemBars.asPaddingValues()
             val topInset = insets.calculateTopPadding()
             val bottomInset = insets.calculateBottomPadding()
             val w = maxWidth
             val h = maxHeight
+            LaunchedEffect(w, h) { if (h.value > 0f) vm.screenAspect = w.value / h.value }
+            val full = vm.mode.isStill && vm.aspect == AspectRatio.FULL && vm.quickTake == QuickTake.NONE
             val wide = vm.mode.usesWidePreview || vm.quickTake != QuickTake.NONE ||
                 (vm.mode.isStill && vm.aspect == AspectRatio.RATIO_16_9)
             val frameTop = topInset + 56.dp
             val targetHeight: Dp = when {
+                full -> h
                 wide -> w * 16f / 9f
                 vm.mode.isStill && vm.aspect == AspectRatio.RATIO_1_1 -> w
                 else -> w * 4f / 3f
             }
             val targetTop: Dp = when {
+                full -> 0.dp
                 wide -> if (topInset + targetHeight <= h) topInset else max(0.dp, (h - targetHeight) / 2)
                 vm.mode.isStill && vm.aspect == AspectRatio.RATIO_1_1 -> frameTop + (w * 4f / 3f - w) / 2
                 else -> min(frameTop, max(0.dp, h - bottomInset - 200.dp - targetHeight))
@@ -313,13 +315,12 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
 
             ScreenFlashOverlay(vm.screenFlash, Modifier.fillMaxSize())
 
-            if (showSettings) {
-                SettingsScreen(vm, onClose = {
-                    showSettings = false
-                    vm.onSettingsChanged()
-                })
-            }
+            SettingsSheet(vm, visible = showSettings, onClose = {
+                showSettings = false
+                vm.onSettingsChanged()
+            })
         }
+      }
     }
 }
 
@@ -338,73 +339,89 @@ private fun ViewfinderGestures(vm: CameraViewModel, previewView: PreviewView, on
             .pointerInput(vm) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val kind = withTimeoutOrNull(550L) {
-                        while (true) {
+                    var kind: Gesture? = null
+                    val decided = withTimeoutOrNull(500L) {
+                        while (kind == null) {
                             val ev = awaitPointerEvent()
-                            if (ev.changes.count { it.pressed } >= 2) return@withTimeoutOrNull Gesture.PINCH
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull Gesture.TAP
-                            if (!c.pressed) return@withTimeoutOrNull Gesture.TAP
+                            if (ev.changes.count { it.pressed } >= 2) { kind = Gesture.PINCH; break }
+                            val c = ev.changes.firstOrNull { it.id == down.id }
+                            if (c == null || !c.pressed) { kind = Gesture.TAP; break }
                             val d = c.position - down.position
                             if (d.getDistance() > viewConfiguration.touchSlop) {
-                                return@withTimeoutOrNull if (abs(d.x) > abs(d.y)) Gesture.HORIZONTAL else Gesture.VERTICAL
+                                kind = if (abs(d.x) > abs(d.y)) Gesture.HORIZONTAL else Gesture.VERTICAL
                             }
                         }
-                        @Suppress("UNREACHABLE_CODE")
-                        Gesture.TAP
-                    } ?: Gesture.LONG
+                        true
+                    }
+                    if (decided == null) kind = Gesture.LONG
+
+                    // A second finger at any point turns the gesture into a pinch.
+                    suspend fun AwaitPointerEventScope.pinch() {
+                        vm.beginZoomInteraction()
+                        var lastDistance = 0f
+                        do {
+                            val ev = awaitPointerEvent()
+                            val pressed = ev.changes.filter { it.pressed }
+                            if (pressed.size >= 2) {
+                                val dist = (pressed[0].position - pressed[1].position).getDistance()
+                                if (lastDistance > 0f && dist > 0f) vm.zoomTo(vm.zoom * dist / lastDistance)
+                                lastDistance = dist
+                            } else {
+                                lastDistance = 0f
+                            }
+                            ev.changes.forEach { it.consume() }
+                        } while (ev.changes.any { it.pressed })
+                        vm.endZoomInteraction()
+                    }
 
                     when (kind) {
                         Gesture.TAP -> vm.tapFocus(down.position, previewView.meteringPointFactory)
                         Gesture.LONG -> {
                             vm.lockFocus(down.position, previewView.meteringPointFactory)
-                            do {
+                            while (true) {
                                 val ev = awaitPointerEvent()
-                            } while (ev.changes.any { it.pressed })
+                                if (ev.changes.count { it.pressed } >= 2) { pinch(); break }
+                                if (ev.changes.none { it.pressed }) break
+                            }
                         }
                         Gesture.HORIZONTAL -> {
                             var last = down.position
-                            do {
+                            var pinched = false
+                            while (true) {
                                 val ev = awaitPointerEvent()
+                                if (ev.changes.count { it.pressed } >= 2) { pinch(); pinched = true; break }
                                 val c = ev.changes.firstOrNull { it.id == down.id }
                                 if (c != null) {
                                     last = c.position
                                     c.consume()
                                 }
-                            } while (ev.changes.any { it.pressed })
+                                if (ev.changes.none { it.pressed }) break
+                            }
                             val dx = last.x - down.position.x
-                            if (abs(dx) > swipeThreshold) vm.stepMode(if (dx < 0) 1 else -1)
+                            if (!pinched && abs(dx) > swipeThreshold) vm.stepMode(if (dx < 0) 1 else -1)
                         }
                         Gesture.VERTICAL -> {
                             val adjustExposure = vm.focus != null
                             val startEv = vm.exposureBias
                             var last = down.position
-                            do {
+                            var pinched = false
+                            while (true) {
                                 val ev = awaitPointerEvent()
+                                if (ev.changes.count { it.pressed } >= 2) { pinch(); pinched = true; break }
                                 val c = ev.changes.firstOrNull { it.id == down.id }
                                 if (c != null) {
                                     last = c.position
                                     c.consume()
                                     if (adjustExposure) vm.setExposure(startEv - (c.position.y - down.position.y) * evPerPx)
                                 }
-                            } while (ev.changes.any { it.pressed })
-                            if (!adjustExposure) {
+                                if (ev.changes.none { it.pressed }) break
+                            }
+                            if (!adjustExposure && !pinched) {
                                 val dy = last.y - down.position.y
                                 if (dy < -swipeThreshold) onSwipeUp() else if (dy > swipeThreshold) onSwipeDown()
                             }
                         }
-                        Gesture.PINCH -> {
-                            var lastDistance = 0f
-                            do {
-                                val ev = awaitPointerEvent()
-                                val pressed = ev.changes.filter { it.pressed }
-                                if (pressed.size >= 2) {
-                                    val dist = (pressed[0].position - pressed[1].position).getDistance()
-                                    if (lastDistance > 0f && dist > 0f) vm.zoomTo(vm.zoom * dist / lastDistance)
-                                    lastDistance = dist
-                                    pressed.forEach { it.consume() }
-                                }
-                            } while (ev.changes.any { it.pressed })
-                        }
+                        Gesture.PINCH, null -> pinch()
                     }
                 }
             },

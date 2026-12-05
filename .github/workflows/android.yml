@@ -36,6 +36,23 @@ jobs:
         if: failure()
         run: |
           grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -200 || true
+      - name: Unit tests (panorama, scanner, editor algorithms)
+        id: unit
+        continue-on-error: true
+        run: ./gradlew testDebugUnitTest --console=plain
+      - name: Unit test report
+        if: always()
+        run: |
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            [ -f "$f" ] || continue
+            grep -o 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" || true
+            grep -A4 "<failure" "$f" | head -20 || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: android/app/build/test-results/testDebugUnitTest
       - name: Assemble release (R8)
         run: ./gradlew assembleRelease --console=plain
       - uses: actions/upload-artifact@v4

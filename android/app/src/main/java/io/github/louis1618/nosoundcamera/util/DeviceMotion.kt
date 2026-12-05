@@ -22,6 +22,20 @@ import kotlin.math.sqrt
 class DeviceMotion(context: Context) : SensorEventListener {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val sensor = sensors?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private val gyro = sensors?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+
+    /** True when a gyroscope is available (panorama sweep prediction). */
+    val hasGyro: Boolean get() = gyro != null
+
+    /**
+     * Integrated rotation (radians) about the device's vertical axis (yaw) and its horizontal
+     * axis (pitch) in portrait. Read from the analysis thread.
+     */
+    @Volatile var yaw = 0f
+        private set
+    @Volatile var pitch = 0f
+        private set
+    private var lastGyroNs = 0L
 
     /** 0, 90, 180 or 270: clockwise rotation of the device from natural portrait. */
     var orientation by mutableIntStateOf(0)
@@ -53,6 +67,8 @@ class DeviceMotion(context: Context) : SensorEventListener {
 
     fun start() {
         sensor?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        gyro?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        lastGyroNs = 0L
     }
 
     fun stop() {
@@ -69,6 +85,16 @@ class DeviceMotion(context: Context) : SensorEventListener {
         }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+            val last = lastGyroNs
+            lastGyroNs = event.timestamp
+            if (last != 0L) {
+                val dt = ((event.timestamp - last) / 1e9f).coerceIn(0f, 0.1f)
+                pitch += event.values[0] * dt
+                yaw += event.values[1] * dt
+            }
+            return
+        }
         val x = event.values[0]
         val y = event.values[1]
         val z = event.values[2]

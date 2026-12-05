@@ -37,15 +37,15 @@ data class SavedMedia(val uri: Uri, val isVideo: Boolean)
 class MediaSaver(context: Context) {
     private val appContext = context.applicationContext
     private val resolver = appContext.contentResolver
-    private val relativePath = Environment.DIRECTORY_DCIM + "/Camera"
+    val relativePath = Environment.DIRECTORY_DCIM + "/Camera"
 
     fun fileName(prefix: String, dateMillis: Long): String =
         prefix + "_" + SimpleDateFormat("yyyyMMdd_HHmmssSSS", Locale.US).format(Date(dateMillis))
 
-    fun imageValues(name: String, dateMillis: Long): ContentValues = ContentValues().apply {
+    fun imageValues(name: String, dateMillis: Long, dir: String = relativePath, mime: String = "image/jpeg"): ContentValues = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, name)
-        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
+        put(MediaStore.Images.Media.MIME_TYPE, mime)
+        put(MediaStore.Images.Media.RELATIVE_PATH, dir)
         put(MediaStore.Images.Media.DATE_TAKEN, dateMillis)
     }
 
@@ -53,18 +53,33 @@ class MediaSaver(context: Context) {
     val videoCollection: Uri get() = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
     /** Encodes and saves a processed photo, optionally as a Motion Photo with [motionVideo] appended. */
-    fun saveBitmap(bitmap: Bitmap, meta: PhotoMetadata, motionVideo: File? = null, presentationUs: Long = 0, quality: Int = 95): Uri {
+    fun saveBitmap(
+        bitmap: Bitmap,
+        meta: PhotoMetadata,
+        motionVideo: File? = null,
+        presentationUs: Long = 0,
+        quality: Int = 95,
+        prefix: String = "IMG",
+        relativeDir: String = relativePath,
+    ): Uri {
         val raw = ByteArrayOutputStream(bitmap.width * bitmap.height / 3).also {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it)
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it)) throw IOException("JPEG encoding failed")
         }.toByteArray()
         val jpeg = withExif(raw, meta)
-        return saveJpeg(jpeg, meta.dateMillis, motionVideo, presentationUs)
+        return saveJpeg(jpeg, meta.dateMillis, motionVideo, presentationUs, prefix, relativeDir)
     }
 
-    fun saveJpeg(jpeg: ByteArray, dateMillis: Long, motionVideo: File? = null, presentationUs: Long = 0): Uri {
+    fun saveJpeg(
+        jpeg: ByteArray,
+        dateMillis: Long,
+        motionVideo: File? = null,
+        presentationUs: Long = 0,
+        prefix: String = "IMG",
+        relativeDir: String = relativePath,
+    ): Uri {
         val video = motionVideo?.takeIf { it.exists() && it.length() > 0 }
-        val name = fileName(if (video != null) "MVIMG" else "IMG", dateMillis) + ".jpg"
-        val values = imageValues(name, dateMillis).apply { put(MediaStore.Images.Media.IS_PENDING, 1) }
+        val name = fileName(if (video != null) "MVIMG" else prefix, dateMillis) + ".jpg"
+        val values = imageValues(name, dateMillis, relativeDir).apply { put(MediaStore.Images.Media.IS_PENDING, 1) }
         val uri = resolver.insert(imagesCollection, values) ?: throw IOException("MediaStore insert failed")
         try {
             val out = resolver.openOutputStream(uri) ?: throw IOException("Cannot open $uri")
@@ -76,9 +91,9 @@ class MediaSaver(context: Context) {
                     it.write(jpeg)
                 }
             }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            publish(uri)
         } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         } finally {
             video?.delete()
@@ -86,10 +101,20 @@ class MediaSaver(context: Context) {
         return uri
     }
 
+    /** Clears IS_PENDING so the item shows up in every gallery; fails loudly if it does not. */
+    private fun publish(uri: Uri) {
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        if (resolver.update(uri, values, null, null) < 1) {
+            // A second try after a short pause (some providers are busy right after the write).
+            Thread.sleep(50)
+            if (resolver.update(uri, values, null, null) < 1) throw IOException("Could not publish $uri")
+        }
+    }
+
     /** Copies an encoded movie (time-lapse, panorama video) into the gallery. */
-    fun saveVideoFile(file: File, dateMillis: Long): Uri {
+    fun saveVideoFile(file: File, dateMillis: Long, prefix: String = "VID"): Uri {
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, fileName("VID", dateMillis) + ".mp4")
+            put(MediaStore.Video.Media.DISPLAY_NAME, fileName(prefix, dateMillis) + ".mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             put(MediaStore.Video.Media.RELATIVE_PATH, relativePath)
             put(MediaStore.Video.Media.DATE_TAKEN, dateMillis)
@@ -100,9 +125,9 @@ class MediaSaver(context: Context) {
             (resolver.openOutputStream(uri) ?: throw IOException("Cannot open $uri")).use { out ->
                 file.inputStream().use { it.copyTo(out) }
             }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            publish(uri)
         } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         } finally {
             file.delete()

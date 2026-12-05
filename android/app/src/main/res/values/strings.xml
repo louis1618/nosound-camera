@@ -114,4 +114,22 @@
     <string name="device">Device</string>
     <string name="version">Version</string>
     <string name="tile_label">Silent Camera</string>
+    <string name="fail_memory">not enough memory</string>
+    <string name="fail_storage_permission">storage access was denied</string>
+    <string name="fail_storage">could not write to storage</string>
+    <string name="fail_camera">the camera is not ready</string>
+    <string name="photo_resolution">Photo Resolution</string>
+    <string name="resolution_standard">Standard</string>
+    <string name="resolution_max">Maximum</string>
+    <string name="scan_codes">Scan QR Codes</string>
+    <string name="preserve_footer">Keep the last mode, creative controls, exposure and Live Photo setting instead of resetting them.</string>
+    <string name="permissions">Access</string>
+    <string name="permissions_footer">Photos are saved without any storage permission. Library access lets Photos show and edit all your pictures and videos.</string>
+    <string name="photo_access">Photo Library</string>
+    <string name="access_full">Full Access</string>
+    <string name="access_limited">Limited</string>
+    <string name="access_none">Only Own Captures</string>
+    <string name="system_settings">App Settings</string>
+    <string name="lenses">Lenses</string>
+    <string name="live_photo_state">Live Photos</string>
 </resources>

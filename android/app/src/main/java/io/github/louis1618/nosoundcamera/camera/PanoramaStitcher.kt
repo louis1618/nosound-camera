@@ -1,234 +1,498 @@
 package io.github.louis1618.nosoundcamera.camera
 
-import android.graphics.Bitmap
-import androidx.camera.core.ImageProxy
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import kotlin.math.tan
 
-data class PanoProgress(val fraction: Float, val drift: Float, val tooFast: Boolean, val preview: Bitmap?)
+/** An upright (display-oriented) frame the stitcher reads from. */
+interface PanoFrame {
+    val width: Int
+    val height: Int
+    /** Luma 0…255 at upright pixel (u, v). */
+    fun luma(u: Int, v: Int): Int
+    /** Opaque ARGB at upright pixel (u, v). */
+    fun argb(u: Int, v: Int): Int
+}
+
+/** The panorama being painted (a Bitmap on device, an IntArray in tests). */
+interface PanoCanvas {
+    val width: Int
+    val height: Int
+    fun write(pixels: IntArray, x: Int, y: Int, w: Int, h: Int)
+    fun read(pixels: IntArray, x: Int, y: Int, w: Int, h: Int)
+}
+
+class IntArrayPanoCanvas(override val width: Int, override val height: Int) : PanoCanvas {
+    val data = IntArray(width * height)
+    override fun write(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) {
+        for (j in 0 until h) System.arraycopy(pixels, j * w, data, (y + j) * width + x, w)
+    }
+    override fun read(pixels: IntArray, x: Int, y: Int, w: Int, h: Int) {
+        for (j in 0 until h) System.arraycopy(data, (y + j) * width + x, pixels, j * w, w)
+    }
+}
+
+/** Device rotation since the sweep started (gyroscope, radians). */
+data class PanoMotion(val yaw: Float, val pitch: Float)
+
+/** Progress shown by the panorama guide. */
+data class PanoStatus(
+    val fraction: Float,
+    val drift: Float,
+    val tooFast: Boolean,
+    val direction: PanoDirection,
+    val started: Boolean,
+    val strips: Int,
+)
+
+/** Where the finished panorama lies in the canvas, and whether it must be mirrored back. */
+data class PanoCrop(val left: Int, val top: Int, val width: Int, val height: Int, val mirrored: Boolean)
 
 /**
- * Sweep panorama: each frame is registered against the last key frame (translation search on a
- * quarter-resolution luma image), and a vertical slit around the frame centre is painted into
- * the canvas with a feathered seam. The result is cropped to the band every slit covered.
+ * Sweep panorama, like the iPhone's: the phone is turned in one direction and a slit around the
+ * centre of each frame is painted into a long canvas.
+ *
+ * Every frame is registered against the last painted (key) frame with a coarse-to-fine search on
+ * a luma pyramid. The search is centred on the gyroscope's prediction when there is one (so fast
+ * sweeps and repetitive scenes keep tracking) and falls back to it when the image has no texture.
+ * The sweep direction is detected from the first movement, whatever the arrow showed.
  */
 class PanoramaStitcher(
-    private val direction: PanoDirection,
-    private val onProgress: (PanoProgress) -> Unit,
+    initialDirection: PanoDirection,
+    /** Focal length divided by the physical width of the upright frame (0: no gyro prediction). */
+    private val focalPerWidth: Float,
+    private val canvasFactory: (Int, Int) -> PanoCanvas,
+    private val maxWidthInFrames: Float = 6f,
 ) {
-    private var rotation = -1
-    private var frameW = 0
-    private var frameH = 0
-    private var margin = 0
-    private var canvasW = 0
-    private var canvasH = 0
-    private var pixels: IntArray? = null
-
-    private var keyLuma: IntArray? = null
-    private var keyPos = 0
-    private var keyQ = 0
-    private var lastShift = 0
-    private var paintedTo = 0
-    private var minQ = 0
-    private var maxQ = 0
-    private var strips = 0
-    private var lastPos = 0
-    private var lastQ = 0
-    private var lastFrameShift = 0
-    private val lw get() = frameW / SCALE
-    private val lh get() = frameH / SCALE
-
+    var direction: PanoDirection = initialDirection
+        private set
+    var canvas: PanoCanvas? = null
+        private set
     var finished = false
         private set
+    var strips = 0
+        private set
 
-    /** Processes a frame on the analysis thread. Returns true when the sweep reached its end. */
-    fun onFrame(image: ImageProxy): Boolean {
+    private var frameW = 0
+    private var frameH = 0
+    private var focalPx = 0f
+    private var margin = 0
+    private var stripMin = 0
+    private var feather = 0
+    private var scaleA = 1
+    private var scaleB = 1
+
+    // Positions are in "sweep space": the true horizontal axis, mirrored for right-to-left sweeps
+    // once the direction is known, so painting always advances to the right.
+    private var locked = false
+    private var sign = 1
+    private var key: Pyramid? = null
+    private var keyX = 0f
+    private var keyY = 0f
+    private var keyMotion: PanoMotion? = null
+    private var lastX = 0f
+    private var lastY = 0f
+    private var velocity = 0f
+    private var framesSinceKey = 0
+    private var originX = 0f
+    private var originY = 0f
+    private var paintedTo = 0
+    private var minQ = Int.MAX_VALUE
+    private var maxQ = Int.MIN_VALUE
+    private var lastFrame: PanoFrame? = null
+    private var lastFrameX = 0f
+    private var lastFrameY = 0f
+    private var lastConfident = false
+    private var tooFast = false
+
+    /** Processes one frame. Returns true once the canvas is full (the sweep should end). */
+    fun onFrame(input: PanoFrame, motion: PanoMotion? = null): Boolean {
         if (finished) return true
-        if (rotation < 0) {
-            rotation = image.imageInfo.rotationDegrees
-            val mapper = ImageOps.UprightMapper(image.cropRect.width(), image.cropRect.height(), rotation)
-            frameW = mapper.uprightWidth and 3.inv()
-            frameH = mapper.uprightHeight and 3.inv()
-            margin = frameH / 8
-            canvasW = frameW * 6
-            canvasH = frameH + 2 * margin
-            pixels = IntArray(canvasW * canvasH)
+        if (frameW == 0) setup(input)
+        val frame = oriented(input)
+        val pyr = Pyramid.of(frame, scaleA, scaleB, frameW, frameH)
+        val k = key
+        if (k == null) {
+            key = pyr
+            keyMotion = motion
+            return false
         }
-        val planes = ImageOps.YuvPlanes(image)
-        val mapper = ImageOps.UprightMapper(image.cropRect.width(), image.cropRect.height(), rotation, image.cropRect.left, image.cropRect.top)
-        val luma = luma(planes, mapper)
+        framesSinceKey++
+        val predicted = predict(motion)
+        val match = register(k, pyr, predicted)
+        val x = keyX + match.s
+        val y = keyY + match.t
+        val step = x - lastX
+        if (match.confident) velocity = if (velocity == 0f) step else velocity * 0.6f + step * 0.4f
+        tooFast = abs(step) > frameW / 5f
+        lastX = x
+        lastY = y
+        lastFrame = frame
+        lastFrameX = x
+        lastFrameY = y
+        lastConfident = match.confident
 
-        val key = keyLuma
-        if (key == null) {
-            // First frame: paint its left half.
-            keyLuma = luma
-            keyPos = 0; keyQ = 0; lastPos = 0; lastQ = 0
-            paint(planes, mapper, 0, 0, 0, frameW / 2)
-            paintedTo = frameW / 2
-            report(false)
+        if (!locked) {
+            if (abs(x) >= frameW * 0.08f) lock(x, frame, pyr, motion)
             return false
         }
 
-        val predicted = lastShift + lastFrameShift
-        val (s, t) = register(key, luma, predicted)
-        val pos = keyPos + s
-        val q = keyQ + t
-        val frameShift = pos - lastPos
-        lastFrameShift = frameShift.coerceIn(-frameW / 8, frameW / 8)
-        lastPos = pos
-        lastQ = q
-        lastShift = s
-        val tooFast = abs(frameShift) > frameW / 10
-
-        if (pos + frameW / 2 > paintedTo + STRIP_MIN && abs(q) < margin) {
-            val from = paintedTo - FEATHER - pos
-            val to = frameW / 2
-            paint(planes, mapper, pos, q, from, to)
-            paintedTo = pos + to
-            minQ = min(minQ, q); maxQ = max(maxQ, q)
-            keyLuma = luma; keyPos = pos; keyQ = q; lastShift = 0
+        val pos = (x - originX).roundToInt()
+        val q = (y - originY).roundToInt()
+        val centre = pos + frameW / 2
+        if (centre - paintedTo >= stripMin && abs(q) <= margin) {
+            paint(frame, pos, q, paintedTo - feather, centre)
+            paintedTo = max(paintedTo, min(centre, canvas!!.width))
+            minQ = min(minQ, q)
+            maxQ = max(maxQ, q)
+            key = pyr
+            keyX = x
+            keyY = y
+            keyMotion = motion
+            framesSinceKey = 0
             strips++
+        } else if (framesSinceKey > 45) {
+            // Hand held still for a long time: refresh the key so registration stays close.
+            if (match.confident) {
+                key = pyr; keyX = x; keyY = y; keyMotion = motion; framesSinceKey = 0
+            }
         }
-        val done = paintedTo + frameW / 2 >= canvasW
-        report(tooFast)
+        val done = paintedTo + frameW / 2 >= canvas!!.width
         if (done) finished = true
         return done
     }
 
-    /** Paints the rest of the last frame and returns the cropped panorama (upright). */
-    fun finish(lastFrame: ImageProxy?): Bitmap? {
+    fun status(): PanoStatus {
+        val c = canvas
+        val fraction = if (c == null) 0f else (paintedTo.toFloat() / c.width).coerceIn(0f, 1f)
+        val drift = if (margin == 0) 0f else ((lastY - originY) / margin).coerceIn(-1f, 1f)
+        return PanoStatus(fraction, if (locked) drift else 0f, tooFast, direction, locked, strips)
+    }
+
+    /** Painted width so far (canvas columns), for previews. */
+    val paintedWidth: Int get() = paintedTo
+
+    /**
+     * Paints the remaining half of the last frame and returns where the panorama lies, or null
+     * when the sweep was too short.
+     */
+    fun finish(): PanoCrop? {
         finished = true
-        val px = pixels ?: return null
-        if (lastFrame != null && keyLuma != null) {
-            val planes = ImageOps.YuvPlanes(lastFrame)
-            val mapper = ImageOps.UprightMapper(lastFrame.cropRect.width(), lastFrame.cropRect.height(), rotation, lastFrame.cropRect.left, lastFrame.cropRect.top)
-            if (abs(lastQ) < margin && lastPos + frameW / 2 > paintedTo) {
-                val end = min(frameW, canvasW - lastPos)
-                paint(planes, mapper, lastPos, lastQ, paintedTo - FEATHER - lastPos, end)
-                paintedTo = lastPos + end
-                minQ = min(minQ, lastQ); maxQ = max(maxQ, lastQ)
+        val c = canvas ?: return null
+        val f = lastFrame
+        if (f != null && locked && lastConfident) {
+            val pos = (lastFrameX - originX).roundToInt()
+            val q = (lastFrameY - originY).roundToInt()
+            val right = min(pos + frameW, c.width)
+            if (abs(q) <= margin && right > paintedTo + stripMin) {
+                paint(f, pos, q, paintedTo - feather, right)
+                paintedTo = right
+                minQ = min(minQ, q)
+                maxQ = max(maxQ, q)
             }
         }
-        val width = paintedTo.coerceIn(1, canvasW)
-        if (width < frameW * 3 / 2) return null
+        lastFrame = null
+        if (paintedTo < frameW * 1.15f || minQ == Int.MAX_VALUE) return null
         val top = margin + maxQ
         val bottom = margin + minQ + frameH
-        val height = (bottom - top).coerceAtLeast(1)
-        val out = Bitmap.createBitmap(px, top * canvasW, canvasW, width, height, Bitmap.Config.ARGB_8888)
-        pixels = null
-        return if (direction == PanoDirection.RIGHT_TO_LEFT) ImageOps.orient(out, 0, true) else out
+        if (bottom - top < frameH / 2) return null
+        return PanoCrop(0, top, paintedTo, bottom - top, direction == PanoDirection.RIGHT_TO_LEFT)
     }
 
-    private fun report(tooFast: Boolean) {
-        val fraction = (paintedTo.toFloat() / canvasW).coerceIn(0f, 1f)
-        val drift = (lastQ.toFloat() / margin).coerceIn(-1f, 1f)
-        val preview = if (strips % 3 == 0) previewBitmap() else null
-        onProgress(PanoProgress(fraction, drift, tooFast, preview))
+    // MARK: setup and direction
+
+    private fun setup(f: PanoFrame) {
+        frameW = f.width and 1.inv()
+        frameH = f.height and 1.inv()
+        focalPx = focalPerWidth * frameW
+        margin = frameH / 10
+        stripMin = max(6, frameW / 48)
+        feather = max(4, frameW / 40)
+        // Fine level about 360 px wide, coarse level half of that.
+        scaleB = max(1, frameW / 320)
+        scaleA = scaleB * 2
     }
 
-    private fun previewBitmap(): Bitmap? {
-        val px = pixels ?: return null
-        val h = 96
-        val scale = canvasH.toFloat() / h
-        val w = max(1, (paintedTo / scale).toInt())
-        val out = IntArray(w * h)
-        for (j in 0 until h) {
-            val y = min(canvasH - 1, (j * scale).toInt())
-            for (i in 0 until w) out[j * w + i] = px[y * canvasW + min(canvasW - 1, (i * scale).toInt())]
+    private fun oriented(f: PanoFrame): PanoFrame = if (locked && sign < 0) MirroredFrame(f) else f
+
+    private fun lock(x: Float, frame: PanoFrame, pyr: Pyramid, motion: PanoMotion?) {
+        locked = true
+        direction = if (x >= 0) PanoDirection.LEFT_TO_RIGHT else PanoDirection.RIGHT_TO_LEFT
+        sign = if (x >= 0) 1 else -1
+        val current = if (sign < 0) MirroredFrame(frame) else frame
+        val currentPyr = if (sign < 0) pyr.mirrored() else pyr
+        // Re-express positions in sweep space with this frame as the canvas origin.
+        val sx = sign * x
+        velocity *= sign
+        lastX = sx
+        originX = sx
+        originY = lastY
+        canvas = canvasFactory((frameW * maxWidthInFrames).toInt(), frameH + 2 * margin)
+        paint(current, 0, 0, 0, frameW / 2)
+        paintedTo = frameW / 2
+        minQ = 0
+        maxQ = 0
+        key = currentPyr
+        keyX = sx
+        keyY = lastY
+        keyMotion = motion
+        framesSinceKey = 0
+        lastFrame = current
+        lastFrameX = sx
+        strips = 1
+    }
+
+    private fun predict(motion: PanoMotion?): Pair<Float, Float>? {
+        val km = keyMotion
+        if (motion == null || km == null || focalPx <= 0f) return null
+        val dYaw = motion.yaw - km.yaw
+        val dPitch = motion.pitch - km.pitch
+        // Turning right (negative yaw) moves the scene left: content of key(u + s) is now at u.
+        val s = -tan(dYaw) * focalPx * (if (locked) sign else 1)
+        val t = -tan(dPitch) * focalPx
+        return s to t
+    }
+
+    // MARK: registration
+
+    private class Match(val s: Float, val t: Float, val confident: Boolean)
+
+    private fun register(key: Pyramid, cur: Pyramid, predicted: Pair<Float, Float>?): Match {
+        val a = cur.a
+        val ka = key.a
+        val wA = a.w
+        val hA = a.h
+        val velocityGuess = velocity * framesSinceKey
+        val (centreS, rangeS, stepS) = when {
+            predicted != null -> Triple(predicted.first / scaleA, max(6, wA / 8), 1)
+            velocity != 0f -> Triple(velocityGuess / scaleA, max(8, wA / 5), 1)
+            else -> Triple(0f, (wA * 0.45f).toInt(), 2)
         }
-        val bmp = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
-        return if (direction == PanoDirection.RIGHT_TO_LEFT) ImageOps.orient(bmp, 0, true) else bmp
-    }
-
-    private fun u(uUpright: Int): Int = if (direction == PanoDirection.RIGHT_TO_LEFT) frameW - 1 - uUpright else uUpright
-
-    private fun luma(planes: ImageOps.YuvPlanes, mapper: ImageOps.UprightMapper): IntArray {
-        val w = lw
-        val h = lh
-        val out = IntArray(w * h)
-        for (j in 0 until h) {
-            val v = j * SCALE + SCALE / 2
-            for (i in 0 until w) {
-                val uu = u(i * SCALE + SCALE / 2)
-                out[j * w + i] = planes.luma(mapper.rawX(uu, v), mapper.rawY(uu, v))
+        val centreT = (predicted?.second ?: 0f) / scaleA
+        val rangeT = max(3, hA / 24)
+        val cs = centreS.roundToInt()
+        val ct = centreT.roundToInt()
+        var best = Float.MAX_VALUE
+        var bs = cs
+        var bt = ct
+        val costs = HashMap<Int, Float>()
+        var s = cs - rangeS
+        while (s <= cs + rangeS) {
+            var t = ct - rangeT
+            while (t <= ct + rangeT) {
+                val c = cost(ka, a, s, t, 2)
+                if (c < best) { best = c; bs = s; bt = t }
+                val prev = costs[s]
+                if (prev == null || c < prev) costs[s] = c
+                t += stepS
+            }
+            s += stepS
+        }
+        if (stepS > 1) {
+            // Refine the coarse grid.
+            for (ds in -1..1) for (dt in -1..1) {
+                val c = cost(ka, a, bs + ds, bt + dt, 2)
+                if (c < best) { best = c; bs += ds; bt += dt }
             }
         }
-        return out
-    }
+        // Distinctness: the best match must clearly beat matches away from it.
+        val second = costs.filterKeys { abs(it - bs) >= 4 }.values.minOrNull() ?: Float.MAX_VALUE
+        val texture = a.deviation
+        val distinct = best < second * 0.92f || best < 2f
+        val confidentA = distinct && texture > 4f && best.isFinite()
 
-    /** Returns (s, t) in full-res pixels so that current(u, v) ≈ key(u + s, v + t). */
-    private fun register(key: IntArray, cur: IntArray, predicted: Int): Pair<Int, Int> {
-        val w = lw
-        val h = lh
-        val ps = predicted / SCALE
-        var best = Long.MAX_VALUE
-        var bs = ps
-        var bt = 0
-        val radiusX = 10
-        val radiusY = 6
-        for (t in -radiusY..radiusY) {
-            for (s in ps - radiusX..ps + radiusX) {
-                var sad = 0L
-                var n = 0
-                var y = h / 8
-                while (y < h - h / 8) {
-                    val ky = y + t
-                    if (ky in 0 until h) {
-                        var x = w / 8
-                        while (x < w - w / 8) {
-                            val kx = x + s
-                            if (kx in 0 until w) {
-                                sad += abs(cur[y * w + x] - key[ky * w + kx])
-                                n++
-                            }
-                            x += 2
-                        }
-                    }
-                    y += 2
-                }
-                if (n > (w * h) / 40) {
-                    val norm = sad * 256 / n
-                    if (norm < best) { best = norm; bs = s; bt = t }
-                }
-            }
+        // Fine level.
+        val r = scaleA / scaleB
+        val b = cur.b
+        val kb = key.b
+        var fb = Float.MAX_VALUE
+        var fs = bs * r
+        var ft = bt * r
+        val fine = HashMap<Int, Float>()
+        for (ds in -r..r) for (dt in -r..r) {
+            val c = cost(kb, b, bs * r + ds, bt * r + dt, 2)
+            if (c < fb) { fb = c; fs = bs * r + ds; ft = bt * r + dt }
         }
-        return (bs * SCALE) to (bt * SCALE)
+        for (ds in -1..1) fine[ds] = cost(kb, b, fs + ds, ft, 1)
+        val c0 = fine[0] ?: fb
+        val cm = fine[-1] ?: c0
+        val cp = fine[1] ?: c0
+        val denom = cm - 2 * c0 + cp
+        val sub = if (denom > 1e-3f) ((cm - cp) / (2 * denom)).coerceIn(-0.5f, 0.5f) else 0f
+        var sFull = (fs + sub) * scaleB
+        var tFull = ft.toFloat() * scaleB
+
+        var confident = confidentA
+        if (predicted != null) {
+            val disagree = abs(sFull - predicted.first) > frameW / 6f || abs(tFull - predicted.second) > frameH / 8f
+            if (!confident || disagree) {
+                sFull = predicted.first
+                tFull = predicted.second
+                confident = !disagree || !confidentA
+            }
+        } else if (!confident) {
+            sFull = velocityGuess
+            tFull = 0f
+        }
+        return Match(sFull, tFull, confident)
     }
 
-    /** Paints frame columns [from, to) at canvas offset (pos, q) with a feathered left edge. */
-    private fun paint(planes: ImageOps.YuvPlanes, mapper: ImageOps.UprightMapper, pos: Int, q: Int, from: Int, to: Int) {
-        val px = pixels ?: return
-        val start = max(0, from)
-        val end = min(frameW, to)
+    /** Mean absolute difference of current(x, y) and key(x + s, y + t) over their overlap. */
+    private fun cost(key: Level, cur: Level, s: Int, t: Int, step: Int): Float {
+        val w = cur.w
+        val h = cur.h
+        val x0 = max(0, -s) + w / 32
+        val x1 = min(w, w - s) - w / 32
+        val y0 = max(0, -t) + h / 32
+        val y1 = min(h, h - t) - h / 32
+        if (x1 - x0 < w / 5 || y1 - y0 < h / 2) return Float.MAX_VALUE
+        var sum = 0L
+        var n = 0
+        val kp = key.px
+        val cp = cur.px
+        var y = y0
+        while (y < y1) {
+            val row = y * w
+            val krow = (y + t) * w + s
+            var x = x0
+            while (x < x1) {
+                sum += abs(cp[row + x] - kp[krow + x])
+                n++
+                x += step
+            }
+            y += step
+        }
+        return if (n == 0) Float.MAX_VALUE else sum.toFloat() / n
+    }
+
+    // MARK: painting
+
+    /** Paints canvas columns [from, to) from [frame] placed at canvas offset (pos, q). */
+    private fun paint(frame: PanoFrame, pos: Int, q: Int, from: Int, to: Int) {
+        val c = canvas ?: return
+        val start = max(max(0, from), pos)
+        val end = min(min(c.width, to), pos + frameW)
         if (end <= start) return
-        val featherEnd = from + FEATHER
-        for (col in start until end) {
-            val cx = pos + col
-            if (cx < 0 || cx >= canvasW) continue
-            val uu = u(col)
-            val alpha = if (col < featherEnd) ((col - from).toFloat() / FEATHER).coerceIn(0f, 1f) else 1f
-            for (v in 0 until frameH) {
-                val cy = v + q + margin
-                if (cy < 0 || cy >= canvasH) continue
-                val p = planes.argb(mapper.rawX(uu, v), mapper.rawY(uu, v))
-                val i = cy * canvasW + cx
-                px[i] = if (alpha >= 1f || px[i] == 0) p else blend(px[i], p, alpha)
+        val w = end - start
+        val h = frameH
+        val top = q + margin
+        val y0 = max(0, top)
+        val y1 = min(c.height, top + h)
+        if (y1 <= y0) return
+        val rows = y1 - y0
+        val strip = IntArray(w * rows)
+        for (j in 0 until rows) {
+            val v = y0 + j - top
+            val base = j * w
+            for (i in 0 until w) strip[base + i] = frame.argb(start + i - pos, v)
+        }
+        // Feather the seam into what is already painted.
+        val featherEnd = min(end, from + feather)
+        if (from >= 0 && featherEnd > start && strips > 0) {
+            val fw = featherEnd - start
+            val old = IntArray(fw * rows)
+            c.read(old, start, y0, fw, rows)
+            for (j in 0 until rows) {
+                for (i in 0 until fw) {
+                    val o = old[j * fw + i]
+                    if (o ushr 24 == 0) continue
+                    val alpha = ((start + i - from).toFloat() / feather).coerceIn(0f, 1f)
+                    strip[j * w + i] = blend(o, strip[j * w + i], alpha)
+                }
             }
         }
+        c.write(strip, start, y0, w, rows)
     }
 
     private fun blend(a: Int, b: Int, t: Float): Int {
-        val r = (((a shr 16) and 0xFF) * (1 - t) + ((b shr 16) and 0xFF) * t).roundToInt()
-        val g = (((a shr 8) and 0xFF) * (1 - t) + ((b shr 8) and 0xFF) * t).roundToInt()
-        val bl = ((a and 0xFF) * (1 - t) + (b and 0xFF) * t).roundToInt()
+        val it = 1f - t
+        val r = (((a shr 16) and 0xFF) * it + ((b shr 16) and 0xFF) * t).roundToInt()
+        val g = (((a shr 8) and 0xFF) * it + ((b shr 8) and 0xFF) * t).roundToInt()
+        val bl = ((a and 0xFF) * it + (b and 0xFF) * t).roundToInt()
         return (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
     }
 
-    private companion object {
-        const val SCALE = 4
-        const val FEATHER = 24
-        const val STRIP_MIN = 48
+    // MARK: pyramid
+
+    private class Level(val w: Int, val h: Int, val px: IntArray) {
+        val deviation: Float by lazy {
+            var sum = 0L
+            var sq = 0L
+            var i = 0
+            while (i < px.size) { val v = px[i]; sum += v; sq += v.toLong() * v; i += 3 }
+            val n = (px.size + 2) / 3
+            val mean = sum.toFloat() / n
+            sqrt(max(0f, sq.toFloat() / n - mean * mean))
+        }
+
+        fun mirrored(): Level {
+            val out = IntArray(px.size)
+            for (y in 0 until h) for (x in 0 until w) out[y * w + x] = px[y * w + (w - 1 - x)]
+            return Level(w, h, out)
+        }
+    }
+
+    private class Pyramid(val a: Level, val b: Level) {
+        fun mirrored() = Pyramid(a.mirrored(), b.mirrored())
+
+        companion object {
+            fun of(f: PanoFrame, scaleA: Int, scaleB: Int, w: Int, h: Int): Pyramid {
+                val b = level(f, scaleB, w, h)
+                val a = if (scaleA == scaleB) b else downsample(b, scaleA / scaleB)
+                return Pyramid(a, b)
+            }
+
+            private fun level(f: PanoFrame, scale: Int, w: Int, h: Int): Level {
+                val lw = w / scale
+                val lh = h / scale
+                val out = IntArray(lw * lh)
+                val o1 = scale / 4
+                val o2 = (scale * 3) / 4
+                var sum = 0L
+                for (j in 0 until lh) {
+                    val v1 = j * scale + o1
+                    val v2 = min(h - 1, j * scale + o2)
+                    for (i in 0 until lw) {
+                        val u1 = i * scale + o1
+                        val u2 = min(w - 1, i * scale + o2)
+                        val value = if (scale == 1) f.luma(u1, v1) else
+                            (f.luma(u1, v1) + f.luma(u2, v1) + f.luma(u1, v2) + f.luma(u2, v2)) shr 2
+                        out[j * lw + i] = value
+                        sum += value
+                    }
+                }
+                // Zero-mean so small exposure differences do not bias the match.
+                val mean = (sum / max(1, out.size)).toInt()
+                for (i in out.indices) out[i] -= mean
+                return Level(lw, lh, out)
+            }
+
+            private fun downsample(src: Level, factor: Int): Level {
+                if (factor <= 1) return src
+                val w = src.w / factor
+                val h = src.h / factor
+                val out = IntArray(w * h)
+                val area = factor * factor
+                for (j in 0 until h) for (i in 0 until w) {
+                    var s = 0
+                    for (dy in 0 until factor) {
+                        val row = (j * factor + dy) * src.w + i * factor
+                        for (dx in 0 until factor) s += src.px[row + dx]
+                    }
+                    out[j * w + i] = s / area
+                }
+                return Level(w, h, out)
+            }
+        }
+    }
+
+    private class MirroredFrame(private val f: PanoFrame) : PanoFrame {
+        override val width get() = f.width
+        override val height get() = f.height
+        override fun luma(u: Int, v: Int) = f.luma(f.width - 1 - u, v)
+        override fun argb(u: Int, v: Int) = f.argb(f.width - 1 - u, v)
     }
 }

@@ -33,6 +33,10 @@ import io.github.louis1618.nosoundcamera.camera.FlashSetting
 import io.github.louis1618.nosoundcamera.camera.FrameMerger
 import io.github.louis1618.nosoundcamera.camera.FrameStillEngine
 import io.github.louis1618.nosoundcamera.camera.ImageOps
+import io.github.louis1618.nosoundcamera.camera.Lens
+import io.github.louis1618.nosoundcamera.camera.BitmapPanoCanvas
+import io.github.louis1618.nosoundcamera.camera.PanoMotion
+import io.github.louis1618.nosoundcamera.camera.YuvPanoFrame
 import io.github.louis1618.nosoundcamera.camera.MediaSaver
 import io.github.louis1618.nosoundcamera.camera.NightSetting
 import io.github.louis1618.nosoundcamera.camera.PanoDirection
@@ -57,6 +61,8 @@ import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -81,6 +87,8 @@ private data class CaptureSnapshot(
     val front: Boolean,
     val mirror: Boolean,
     val aspect: AspectRatio,
+    /** Portrait width/height of the photo. */
+    val ratio: Float,
     val style: StyleParameters,
     val portrait: Boolean,
     val aperture: Float,
@@ -133,6 +141,15 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     var manual by mutableStateOf(CameraController.Manual()); private set
     var panoDirection by mutableStateOf(PanoDirection.LEFT_TO_RIGHT); private set
 
+    /** Width/height of the screen, for the Full aspect ratio (set by the UI). */
+    var screenAspect by mutableFloatStateOf(9f / 19.5f)
+
+    // Lenses: zoom is "virtual" (1× = main lens) and may span separate ultra-wide/tele cameras.
+    var lenses by mutableStateOf<List<Lens>>(emptyList()); private set
+    var activeLensId by mutableStateOf<String?>(null); private set
+    /** True while the user pinches or drags the zoom (the dial is shown). */
+    var zoomInteracting by mutableStateOf(false); private set
+
     // Live feedback
     var portraitOverlay by mutableStateOf<ImageBitmap?>(null); private set
     var portraitActive by mutableStateOf(false); private set
@@ -154,6 +171,8 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     var panoPreview by mutableStateOf<ImageBitmap?>(null); private set
     var thumbnail by mutableStateOf<ImageBitmap?>(null); private set
     var lastSaved by mutableStateOf<SavedMedia?>(null); private set
+    /** Items captured since launch (all the lock-screen camera may show, like on iPhone). */
+    val sessionMedia = androidx.compose.runtime.mutableStateListOf<SavedMedia>()
 
     /** Supplied by the UI: a bitmap of what the viewfinder shows right now. */
     var previewSnapshot: (() -> Bitmap?)? = null
@@ -183,6 +202,35 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         get() = settings.videoFps.takeIf { it in facts.frameRates }
             ?: facts.frameRates.filter { it <= settings.videoFps }.maxOrNull()
             ?: facts.frameRates.minOrNull() ?: 30
+
+    private val lensSwitchingAllowed: Boolean
+        get() = !front && mode != CameraMode.PANO && mode != CameraMode.SLOMO && lenses.size > 1
+
+    private val activeLens: Lens?
+        get() = lenses.firstOrNull { it.cameraId == activeLensId }
+
+    private val activeRatio: Float get() = activeLens?.ratio ?: 1f
+    private var mainStops: List<Float> = listOf(1f)
+
+    /** Zoom range across every lens this mode can use. */
+    val zoomRange: ClosedFloatingPointRange<Float>
+        get() = if (lensSwitchingAllowed) {
+            lenses.minOf { it.virtualMin }..lenses.maxOf { it.virtualMax }
+        } else {
+            (facts.minZoom * activeRatio)..(facts.maxZoom * activeRatio)
+        }
+
+    /** Lens buttons (0.5×, 1×, 2×, 3×, 5× …) like the iPhone's. */
+    val zoomStops: List<Float>
+        get() {
+            val stops = sortedSetOf<Float>()
+            val base = if (activeLensId == null || !lensSwitchingAllowed) facts.zoomStops.map { it * activeRatio } else mainStops
+            base.forEach { stops += (it * 10).roundToInt() / 10f }
+            if (lensSwitchingAllowed) lenses.forEach { stops += it.ratio }
+            val r = zoomRange
+            val list = stops.filter { it >= r.start - 0.01f && it <= r.endInclusive + 0.01f }
+            return if (list.size > 5) list.take(2) + list.takeLast(3) else list.ifEmpty { listOf(1f) }
+        }
 
     init {
         Haptics.init(app)
@@ -217,6 +265,8 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 controller.initialize()
+                lenses = runCatching { controller.lensCatalog() }.getOrDefault(emptyList())
+                activeLensId = null
                 started = true
                 rebind(blur = false)
                 if (!isSecure) refreshThumbnail()
@@ -243,7 +293,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         runCatching { portrait.close() }
     }
 
-    private fun rebind(blur: Boolean = true) {
+    private fun rebind(blur: Boolean = true, keepZoom: Boolean = false) {
         val o = owner ?: return
         if (!started) return
         if (blur) {
@@ -274,14 +324,18 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             slomoFps = settings.slomoFps,
             mirrorFront = settings.mirrorFrontCamera,
             fasterShooting = settings.prioritizeFasterShooting,
+            maxResolution = settings.maxResolution,
+            cameraId = if (lensSwitchingAllowed) activeLensId else null,
         )
         val ok = controller.bind(o, cfg)
         cameraError = !ok
         facts = controller.facts
         liveSupported = ok && controller.videoCapture != null
         displayRotation = controller.camera?.cameraInfo?.getSensorRotationDegrees(Surface.ROTATION_0) ?: 90
-        zoom = 1f.coerceIn(facts.minZoom, facts.maxZoom)
-        controller.setZoomRatio(zoom)
+        if (facts.cameraId != null && cfg.cameraId != null && facts.cameraId != cfg.cameraId) activeLensId = null
+        if (activeLensId == null && !front) mainStops = facts.zoomStops
+        if (!keepZoom) zoom = 1f.coerceIn(zoomRange.start, zoomRange.endInclusive)
+        controller.setZoomRatio(zoom / activeRatio)
         applyExposure()
         controller.setManual(manual)
         if (mode == CameraMode.SLOMO && facts.slomoFps == null && ok) showToast(app.getString(R.string.slomo_unsupported))
@@ -298,6 +352,8 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     fun onPreviewStreaming() {
         switching = false
         switchSnapshot = null
+        // The user may have kept zooming while the lens switched.
+        applyZoom(zoom)
     }
 
     private fun applyRotation() {
@@ -408,6 +464,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         mode = newMode
         settings.lastMode = newMode
         if (newMode != CameraMode.PORTRAIT) portraitOverlay = null
+        activeLensId = null
         rebind()
     }
 
@@ -422,18 +479,80 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         if (mode == CameraMode.PANO || !controller.hasFrontCamera()) return
         Haptics.tap()
         front = !front
+        activeLensId = null
         rebind()
     }
 
+    private var zoomAnimation: Job? = null
+    private var zoomHideJob: Job? = null
+
+    /** Zoom set by the user (pinch, dial): stops any lens-button animation. */
     fun zoomTo(ratio: Float) {
-        val r = ratio.coerceIn(facts.minZoom, facts.maxZoom)
-        zoom = r
-        controller.setZoomRatio(r)
+        zoomAnimation?.cancel()
+        applyZoom(ratio)
     }
 
+    private fun applyZoom(ratio: Float) {
+        val range = zoomRange
+        val v = ratio.coerceIn(range.start, range.endInclusive)
+        zoom = v
+        if (switching) return
+        val target = lensFor(v)
+        if (target != null && target.cameraId != activeLensId && !isRecording && lensSwitchingAllowed) {
+            activeLensId = target.cameraId
+            Haptics.tick()
+            rebind(blur = true, keepZoom = true)
+            return
+        }
+        controller.setZoomRatio(v / activeRatio)
+    }
+
+    private fun lensFor(v: Float): Lens? {
+        if (!lensSwitchingAllowed) return activeLens
+        val main = lenses.firstOrNull { it.cameraId == null } ?: return null
+        val wide = lenses.firstOrNull { it.ratio < 1f }
+        val tele = lenses.lastOrNull { it.ratio > 1f && it.cameraId != null }
+        return when {
+            wide != null && v < main.virtualMin - 0.005f -> wide
+            tele != null && v >= tele.ratio - 0.005f -> tele
+            else -> main
+        }
+    }
+
+    /** Lens button: glides to the stop like the iPhone (jumps when the lens has to change). */
     fun selectStop(stop: Float) {
         Haptics.tap()
-        zoomTo(stop)
+        zoomAnimation?.cancel()
+        val from = zoom.coerceAtLeast(0.1f)
+        if (lensFor(stop)?.cameraId != activeLensId) {
+            applyZoom(stop)
+            return
+        }
+        zoomAnimation = viewModelScope.launch {
+            val start = System.nanoTime()
+            val duration = 260_000_000f
+            while (isActive) {
+                val t = ((System.nanoTime() - start) / duration).coerceAtMost(1f)
+                val e = 1f - (1f - t) * (1f - t) * (1f - t)
+                applyZoom(exp(ln(from) + (ln(stop) - ln(from)) * e))
+                if (t >= 1f) break
+                delay(16)
+            }
+        }
+    }
+
+    /** Pinch or dial drag started: show the zoom dial (One UI style) until shortly after it ends. */
+    fun beginZoomInteraction() {
+        zoomHideJob?.cancel()
+        zoomInteracting = true
+    }
+
+    fun endZoomInteraction() {
+        zoomHideJob?.cancel()
+        zoomHideJob = viewModelScope.launch {
+            delay(1800)
+            zoomInteracting = false
+        }
     }
 
     fun setExposure(ev: Float) {
@@ -518,6 +637,11 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     fun togglePanoDirection() {
         Haptics.tap()
         panoDirection = if (panoDirection == PanoDirection.LEFT_TO_RIGHT) PanoDirection.RIGHT_TO_LEFT else PanoDirection.LEFT_TO_RIGHT
+    }
+
+    /** Library access may have changed: show the newest item of the whole library. */
+    fun onPermissionsChanged() {
+        if (started && !isSecure) refreshThumbnail()
     }
 
     fun onSettingsChanged() {
@@ -607,6 +731,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         front = front,
         mirror = front && settings.mirrorFrontCamera,
         aspect = aspect,
+        ratio = aspect.portraitRatio(screenAspect),
         style = style,
         portrait = mode == CameraMode.PORTRAIT,
         aperture = portraitAperture,
@@ -637,13 +762,25 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                Log.e(TAG, "capture failed", e)
-                showToast(app.getString(R.string.capture_failed))
+                reportFailure(e)
             } finally {
                 pendingCaptures--
                 nightProgress = null
             }
         }
+    }
+
+    /** Logs a failed capture or save and tells the user why, instead of failing silently. */
+    private fun reportFailure(e: Throwable) {
+        Log.e(TAG, "capture failed", e)
+        val reason = when (e) {
+            is OutOfMemoryError -> app.getString(R.string.fail_memory)
+            is SecurityException -> app.getString(R.string.fail_storage_permission)
+            is java.io.IOException -> app.getString(R.string.fail_storage)
+            is IllegalStateException -> app.getString(R.string.fail_camera)
+            else -> e.javaClass.simpleName
+        }
+        showToast(app.getString(R.string.capture_failed) + " · " + reason)
     }
 
     private fun nightFrameCount(seconds: Int): Int = (seconds * 4).coerceIn(4, 16)
@@ -773,7 +910,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         )
         val (uri, thumb) = withContext(Dispatchers.Default) {
             var bmp = ImageOps.orient(raw, rotation, s.mirror)
-            val ratio = if (bmp.width > bmp.height) 1f / s.aspect.widthOverHeight else s.aspect.widthOverHeight
+            val ratio = if (bmp.width > bmp.height) 1f / s.ratio else s.ratio
             bmp = ImageOps.cropToAspect(bmp, ratio)
             if (s.portrait) bmp = portrait.render(bmp, s.aperture, s.lighting)
             val styled = StyleRenderer.apply(s.style, bmp)
@@ -786,10 +923,12 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         lastSaved = SavedMedia(uri, false)
         thumbnail = thumb.asImageBitmap()
+        sessionMedia += SavedMedia(uri, false)
     }
 
     private fun onSaved(media: SavedMedia) {
         lastSaved = media
+        sessionMedia += media
         viewModelScope.launch {
             val bmp = withContext(Dispatchers.IO) { saver.thumbnail(media.uri) }
             if (bmp != null) thumbnail = bmp.asImageBitmap()
@@ -942,9 +1081,9 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         val bmp = previewSnapshot?.invoke() ?: return
         Haptics.capture()
         blinkTick++
-        val s = snapshot(burst = true).copy(mirror = false, aspect = AspectRatio.RATIO_16_9)
+        val s = snapshot(burst = true).copy(mirror = false, aspect = AspectRatio.RATIO_16_9, ratio = bmp.width.toFloat() / bmp.height)
         viewModelScope.launch {
-            runCatching { finishAndSave(bmp, 0, s, null) }.onFailure { showToast(app.getString(R.string.capture_failed)) }
+            runCatching { finishAndSave(bmp, 0, s, null) }.onFailure { reportFailure(it) }
         }
     }
 
@@ -1019,7 +1158,9 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     // MARK: panorama (stitcher lives on the analysis thread)
 
     private var stitcher: PanoramaStitcher? = null
-    private var panoLast: ImageProxy? = null
+    private val panoFrames = Array(3) { YuvPanoFrame() }
+    private var panoFrameIndex = 0
+    private var panoPreviewStrips = -1
 
     private fun panoramaFrame(image: ImageProxy) {
         val s = stitcher
@@ -1027,9 +1168,37 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             image.close()
             return
         }
-        val done = runCatching { s.onFrame(image) }.getOrDefault(true)
-        panoLast?.close()
-        panoLast = image
+        // Frames are copied into a small ring of buffers so the camera image is released at once.
+        val frame = try {
+            panoFrames[panoFrameIndex++ % panoFrames.size].load(image)
+        } catch (t: Throwable) {
+            Log.w(TAG, "pano frame copy failed", t)
+            null
+        } finally {
+            image.close()
+        }
+        if (frame == null) return
+        val gyro = if (motion.hasGyro) PanoMotion(motion.yaw, motion.pitch) else null
+        val done = try {
+            s.onFrame(frame, gyro)
+        } catch (t: Throwable) {
+            Log.e(TAG, "pano frame failed", t)
+            false
+        }
+        val status = s.status()
+        val canvas = s.canvas as? BitmapPanoCanvas
+        val preview = if (canvas != null && status.strips != panoPreviewStrips && (status.strips % 3 == 1 || done)) {
+            panoPreviewStrips = status.strips
+            runCatching { canvas.preview(s.paintedWidth, status.direction == PanoDirection.RIGHT_TO_LEFT) }.getOrNull()
+        } else {
+            null
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            if (!panoRunning) return@launch
+            panoProgress = PanoProgress(status.fraction, status.drift, status.tooFast, null)
+            if (status.started && panoDirection != status.direction) panoDirection = status.direction
+            preview?.let { panoPreview = it.asImageBitmap() }
+        }
         if (done) viewModelScope.launch(Dispatchers.Main) { finishPanorama() }
     }
 
@@ -1038,16 +1207,15 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         Haptics.tap()
         panoRunning = true
         panoProgress = PanoProgress(0f, 0f, false, null)
+        panoPreview = null
         controller.lockExposureAndWhiteBalance(true)
         val direction = panoDirection
+        // Focal length over the physical width of the upright frame (the sensor's short side).
+        val f = facts
+        val focalPerWidth = if (f.focalLengthMm > 0f && f.sensorHeightMm > 0f) f.focalLengthMm / f.sensorHeightMm * zoom else 0f
         controller.analysisExecutor.execute {
-            stitcher = PanoramaStitcher(direction) { p ->
-                viewModelScope.launch(Dispatchers.Main) {
-                    if (!panoRunning) return@launch
-                    panoProgress = p
-                    p.preview?.let { panoPreview = it.asImageBitmap() }
-                }
-            }
+            panoPreviewStrips = -1
+            stitcher = PanoramaStitcher(direction, focalPerWidth, { w, h -> BitmapPanoCanvas(w, h) })
         }
     }
 
@@ -1061,9 +1229,14 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         controller.analysisExecutor.execute {
             val s = stitcher
             stitcher = null
-            val result = runCatching { s?.finish(panoLast) }.getOrNull()
-            panoLast?.close()
-            panoLast = null
+            val crop = runCatching { s?.finish() }.onFailure { Log.e(TAG, "pano finish failed", it) }.getOrNull()
+            val canvas = s?.canvas as? BitmapPanoCanvas
+            val result = if (crop != null && canvas != null) {
+                runCatching { canvas.extract(crop) }.onFailure { Log.e(TAG, "pano extract failed", it) }.getOrNull()
+            } else {
+                canvas?.bitmap?.recycle()
+                null
+            }
             viewModelScope.launch {
                 panoProgress = null
                 panoPreview = null
@@ -1073,19 +1246,20 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 pendingCaptures++
                 try {
-                    val snap = snapshot(burst = true).copy(date = date, style = styleNow, mirror = false, aspect = AspectRatio.RATIO_4_3, portrait = false)
                     val meta = PhotoMetadata(dateMillis = date, location = if (settings.locationTags) locationTracker.last else null)
                     val (uri, thumb) = withContext(Dispatchers.Default) {
-                        val styled = StyleRenderer.apply(snap.style, result)
+                        val styled = StyleRenderer.apply(styleNow, result)
                         if (styled !== result) result.recycle()
-                        val u = saver.saveBitmap(styled, meta)
-                        val t = ImageOps.scaled(styled, 240)
+                        val u = saver.saveBitmap(styled, meta, prefix = "PANO")
+                        val t = ImageOps.scaled(styled, 240).let { if (it === styled) styled.copy(Bitmap.Config.ARGB_8888, false) else it }
+                        styled.recycle()
                         u to t
                     }
                     lastSaved = SavedMedia(uri, false)
                     thumbnail = thumb.asImageBitmap()
-                } catch (e: Exception) {
-                    showToast(app.getString(R.string.capture_failed))
+                    sessionMedia += SavedMedia(uri, false)
+                } catch (e: Throwable) {
+                    reportFailure(e)
                 } finally {
                     pendingCaptures--
                 }
