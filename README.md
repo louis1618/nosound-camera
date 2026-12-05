@@ -153,7 +153,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | iOS 시뮬레이터 빌드와 14개 화면 스크린샷 (사진, 비디오, 인물, 파노라마, 컨트롤, 스타일, 프로, 노출, 초점, 녹화 중, 시네마틱, 슬로모, 타임랩스, 설정) | ✅ (`SimulatedCamera` 합성 영상 사용) |
 | Android 디버그 APK, 릴리스 APK(R8 축소) 빌드 | ✅ |
 | Android 에뮬레이터(API 34, 가상 장면 카메라): 11개 화면 스크린샷, 크래시 없음 | ✅ |
-| Android 에뮬레이터: 화면 셔터로 사진 촬영 → `DCIM/Camera`에 저장 (System 엔진) | ✅ |
+| Android 에뮬레이터: 화면 셔터로 사진 촬영 → `DCIM/Camera`에 Motion Photo(Live)로 저장 (System 엔진) | ✅ |
 | Android 에뮬레이터: 무음 Frame 엔진으로 사진 촬영 → Motion Photo(`MVIMG_…jpg`) 저장, XMP 오프셋과 내장 MP4 길이 일치 | ✅ |
 | Android 에뮬레이터: 비디오 녹화 시작·정지 → MP4 저장 | ✅ |
 
