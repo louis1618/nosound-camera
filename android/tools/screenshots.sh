@@ -57,8 +57,15 @@ sleep 12; dismiss_dialogs
 adb shell input tap $SX $SY
 sleep 8
 adb exec-out screencap -p > "$OUT/12-after-photo.png"
+# Same again with the silent frame engine (what KR/JP devices use).
 adb shell am force-stop $PKG
-adb shell am start -W -n $PKG/.MainActivity --es mode video >/dev/null
+adb shell am start -W -n $PKG/.MainActivity --es mode photo --es engine frame >/dev/null
+sleep 12; dismiss_dialogs
+adb shell input tap $SX $SY
+sleep 10
+adb exec-out screencap -p > "$OUT/12b-after-frame-photo.png"
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es mode video --es engine auto >/dev/null
 sleep 12; dismiss_dialogs
 adb shell input tap $SX $SY
 sleep 5
@@ -67,10 +74,12 @@ adb shell input tap $SX $SY
 sleep 6
 adb exec-out screencap -p > "$OUT/14-after-video.png"
 {
-  echo "== images"; adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:width:height 2>&1 | tail -3
+  echo "== images"; adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:width:height 2>&1 | tail -4
   echo "== videos"; adb shell content query --uri content://media/external/video/media --projection _display_name:relative_path:duration 2>&1 | tail -3
+  echo "== files"; adb shell ls -l /sdcard/DCIM/Camera 2>&1
 } > "$OUT/media.txt"
 cat "$OUT/media.txt"
+mkdir -p "$OUT/dcim"; adb pull /sdcard/DCIM/Camera/. "$OUT/dcim" >/dev/null 2>&1 || true
 
 adb logcat -d -b crash > "$OUT/crash.txt" || true
 adb logcat -d -v brief 2>/dev/null | grep -E "nosoundcamera|CameraX|Camera2CameraImpl|AndroidRuntime|MediaStore|Recorder" | grep -E " [EW]/" | tail -150 > "$OUT/logcat.txt" || true

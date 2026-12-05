@@ -49,6 +49,10 @@ shot() {
   xcrun simctl launch "$UDID" "$BUNDLE" "$@" >/dev/null
   sleep "${WAIT:-6}"
   if xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" 2>"$OUT/.err"; then
+    # A nearly empty PNG means the app had not drawn yet (slow simulator launch): retake.
+    if [ "$(stat -f%z "$OUT/$name.png" 2>/dev/null || echo 999999)" -lt 200000 ]; then
+      sleep 5; xcrun simctl io "$UDID" screenshot --type=png "$OUT/$name.png" 2>/dev/null
+    fi
     echo "captured $name"
   elif D=$(grep -o -- '--display=[0-9]*  *LCD (primary)' "$OUT/.err" | head -1 | cut -d' ' -f1) && [ -n "$D" ] &&
        xcrun simctl io "$UDID" screenshot --type=png "$D" "$OUT/$name.png" 2>"$OUT/.err"; then

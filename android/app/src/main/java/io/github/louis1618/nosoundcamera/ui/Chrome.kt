@@ -193,15 +193,15 @@ fun TopBar(vm: CameraViewModel, activeDial: ActiveDial, onDial: (ActiveDial) -> 
                     )
                 }
                 if (mode == CameraMode.VIDEO) {
-                    FormatBadge(vm.settings.videoQuality.label) {
+                    FormatBadge(vm.effectiveVideoQuality.label) {
                         val options = vm.facts.videoQualities.ifEmpty { VideoQuality.entries }
-                        val i = options.indexOf(vm.settings.videoQuality)
+                        val i = options.indexOf(vm.effectiveVideoQuality)
                         vm.settings.videoQuality = options[(i + 1).mod(options.size)]
                         vm.onSettingsChanged()
                     }
-                    FormatBadge("${vm.settings.videoFps}") {
+                    FormatBadge("${vm.effectiveVideoFps}") {
                         val options = vm.facts.frameRates.filter { it == 24 || it == 30 || it == 60 }.ifEmpty { listOf(30) }
-                        val i = options.indexOf(vm.settings.videoFps)
+                        val i = options.indexOf(vm.effectiveVideoFps)
                         vm.settings.videoFps = options[(i + 1).mod(options.size)]
                         vm.onSettingsChanged()
                     }

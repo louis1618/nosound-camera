@@ -49,6 +49,7 @@ import io.github.louis1618.nosoundcamera.camera.StyleParameters
 import io.github.louis1618.nosoundcamera.camera.StyleRenderer
 import io.github.louis1618.nosoundcamera.camera.TimeLapseEncoder
 import io.github.louis1618.nosoundcamera.camera.TimerSetting
+import io.github.louis1618.nosoundcamera.camera.VideoQuality
 import io.github.louis1618.nosoundcamera.util.DeviceMotion
 import io.github.louis1618.nosoundcamera.util.Haptics
 import io.github.louis1618.nosoundcamera.util.LocationTracker
@@ -166,6 +167,20 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         get() = mode == CameraMode.PHOTO && livePhoto && controller.videoCapture != null && !nightActive
     val flashAvailable: Boolean get() = facts.hasFlash || front
     val effectiveNightSeconds: Int get() = if (nightSeconds > 0) nightSeconds else defaultNightSeconds()
+
+    /** The quality actually recorded: the chosen one, or the best this camera offers below it. */
+    val effectiveVideoQuality: VideoQuality
+        get() {
+            val available = facts.videoQualities
+            if (available.isEmpty() || settings.videoQuality in available) return settings.videoQuality
+            return available.firstOrNull { it.ordinal >= settings.videoQuality.ordinal } ?: available.first()
+        }
+
+    /** The frame rate actually recorded (same fallback rule as the quality). */
+    val effectiveVideoFps: Int
+        get() = settings.videoFps.takeIf { it in facts.frameRates }
+            ?: facts.frameRates.filter { it <= settings.videoFps }.maxOrNull()
+            ?: facts.frameRates.minOrNull() ?: 30
 
     init {
         Haptics.init(app)

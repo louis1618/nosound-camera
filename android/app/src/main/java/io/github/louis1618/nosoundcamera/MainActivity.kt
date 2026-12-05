@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import io.github.louis1618.nosoundcamera.camera.SavedMedia
+import io.github.louis1618.nosoundcamera.camera.StillEnginePreference
 import io.github.louis1618.nosoundcamera.ui.CameraScreen
 import io.github.louis1618.nosoundcamera.ui.CameraYellow
 
@@ -71,6 +72,12 @@ open class MainActivity : ComponentActivity() {
                 else -> null
             }
             vm.applyLaunchMode(mode)
+            // Test hook: force a still engine (e.g. `--es engine frame` to exercise the
+            // silent frame engine on a device whose region allows system capture).
+            intent.getStringExtra("engine")?.let { name ->
+                StillEnginePreference.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?.let { vm.settings.enginePreference = it }
+            }
         }
         val uiArg = intent.getStringExtra("ui")
 

@@ -88,11 +88,11 @@ fun SettingsScreen(vm: CameraViewModel, onClose: () -> Unit) {
                 item {
                     Section(stringResource(R.string.record_video)) {
                         val qualities = vm.facts.videoQualities.ifEmpty { VideoQuality.entries }
-                        ChoiceRow(stringResource(R.string.resolution), qualities.map { it.label }, qualities.indexOf(s.videoQuality).coerceAtLeast(0)) {
+                        ChoiceRow(stringResource(R.string.resolution), qualities.map { it.label }, qualities.indexOf(vm.effectiveVideoQuality).coerceAtLeast(0)) {
                             s.videoQuality = qualities[it]
                         }
                         val rates = vm.facts.frameRates.ifEmpty { listOf(30) }
-                        ChoiceRow(stringResource(R.string.frame_rate), rates.map { "$it fps" }, rates.indexOf(s.videoFps).coerceAtLeast(0)) {
+                        ChoiceRow(stringResource(R.string.frame_rate), rates.map { "$it fps" }, rates.indexOf(vm.effectiveVideoFps).coerceAtLeast(0)) {
                             s.videoFps = rates[it]
                         }
                         SwitchRow(stringResource(R.string.hdr_video), s.hdrVideo) { s.hdrVideo = it }
