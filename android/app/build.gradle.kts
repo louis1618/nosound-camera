@@ -86,5 +86,16 @@ dependencies {
     // Liquid Glass style backdrop (blur, refraction, highlight) for Compose.
     implementation("io.github.kyant0:backdrop:1.0.6")
 
+    // Photos: image loading (MediaStore thumbnails, video frames), zoom with sub-sampling,
+    // flick-to-dismiss, and video playback.
+    val coil = "3.4.0"
+    implementation("io.coil-kt.coil3:coil-compose:$coil")
+    implementation("io.coil-kt.coil3:coil-video:$coil")
+    val telephoto = "0.19.0"
+    implementation("me.saket.telephoto:zoomable-image-coil3:$telephoto")
+    implementation("me.saket.telephoto:flick:$telephoto")
+    val media3 = "1.11.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+
     testImplementation("junit:junit:4.13.2")
 }

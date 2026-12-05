@@ -184,14 +184,16 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
             val streamAspect = if (vm.mode.usesWidePreview) 9f / 16f else 3f / 4f
 
             // MARK: viewfinder
-            Box(
-                Modifier
-                    .offset(y = vfTop)
-                    .width(w)
-                    .height(vfHeight)
-                    .clipToBounds(),
-            ) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            // The whole screen (black around the preview) is what glass samples, so sheets and
+            // panels that extend past the viewfinder stay opaque instead of showing the chrome.
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(Color.Black)) {
+                Box(
+                    Modifier
+                        .offset(y = vfTop)
+                        .width(w)
+                        .height(vfHeight)
+                        .clipToBounds(),
+                ) {
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
                     val overlay = vm.portraitOverlay
                     if (vm.mode == CameraMode.PORTRAIT && overlay != null) {
@@ -205,6 +207,14 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                         )
                     }
                 }
+            }
+            Box(
+                Modifier
+                    .offset(y = vfTop)
+                    .width(w)
+                    .height(vfHeight)
+                    .clipToBounds(),
+            ) {
                 val snapshot = vm.switchSnapshot
                 if (vm.switching && snapshot != null) {
                     Image(

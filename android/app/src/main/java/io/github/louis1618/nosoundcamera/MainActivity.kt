@@ -1,9 +1,7 @@
 package io.github.louis1618.nosoundcamera
 
 import android.Manifest
-import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.MediaStore
@@ -46,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import io.github.louis1618.nosoundcamera.camera.SavedMedia
 import io.github.louis1618.nosoundcamera.camera.StillEnginePreference
+import io.github.louis1618.nosoundcamera.gallery.GalleryActivity
 import io.github.louis1618.nosoundcamera.ui.CameraScreen
 import io.github.louis1618.nosoundcamera.ui.CameraYellow
 import io.github.louis1618.nosoundcamera.util.AppPermissions
@@ -130,25 +129,16 @@ open class MainActivity : ComponentActivity() {
         vm.stop()
     }
 
+    /** The thumbnail opens the in-app Photos viewer at the last capture (session-only when locked). */
     private fun openMedia(media: SavedMedia?) {
         val m = media ?: return
-        val open = {
-            val intent = Intent(Intent.ACTION_VIEW)
-                .setDataAndType(m.uri, if (m.isVideo) "video/*" else "image/*")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            try {
-                startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-                vm.showToast(getString(R.string.no_viewer))
-            }
-        }
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        if (secure && keyguard?.isKeyguardLocked == true) {
-            keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() = open()
-            })
-        } else {
-            open()
+        val intent = GalleryActivity.intent(this, m.uri, secure, vm.sessionMedia.map { it.uri })
+        try {
+            startActivity(intent)
+            @Suppress("DEPRECATION")
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        } catch (_: ActivityNotFoundException) {
+            vm.showToast(getString(R.string.no_viewer))
         }
     }
 

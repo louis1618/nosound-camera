@@ -265,7 +265,8 @@ private fun FormatBadge(text: String, onClick: () -> Unit) {
 @Composable
 fun ZoomControl(vm: CameraViewModel, modifier: Modifier = Modifier) {
     val range = vm.zoomRange
-    if (range.endInclusive - range.start < 0.02f) return
+    // A fixed-focal camera still shows its "1×" button, like the iPhone's front camera.
+    val canZoom = range.endInclusive - range.start >= 0.02f
     val stops = vm.zoomStops
     val lo = log2(range.start.coerceAtLeast(0.1f))
     val hi = log2(range.endInclusive.coerceAtLeast(range.start + 0.1f))
@@ -278,7 +279,8 @@ fun ZoomControl(vm: CameraViewModel, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .height(76.dp)
-            .pointerInput(lo, hi) {
+            .pointerInput(lo, hi, canZoom) {
+                if (!canZoom) return@pointerInput
                 var value = 0f
                 var lastStop = Float.NaN
                 detectHorizontalDragGestures(

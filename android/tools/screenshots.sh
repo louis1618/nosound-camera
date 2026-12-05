@@ -79,9 +79,35 @@ adb exec-out screencap -p > "$OUT/14-after-video.png"
   echo "== files"; adb shell ls -l /sdcard/DCIM/Camera 2>&1
 } > "$OUT/media.txt"
 cat "$OUT/media.txt"
+# The in-app Photos: the camera thumbnail opens the viewer, then the library and collections.
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es mode photo >/dev/null
+sleep 12; dismiss_dialogs
+adb shell input tap $((W * 12 / 100)) $SY
+sleep 8
+adb exec-out screencap -p > "$OUT/15-viewer.png" && echo "captured 15-viewer"
+gshot() { # name extra-args...
+  local name="$1"; shift
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.gallery.GalleryActivity "$@" >/dev/null
+  sleep 9; dismiss_dialogs
+  adb exec-out screencap -p > "$OUT/$name.png" && echo "captured $name"
+}
+gshot 16-library
+gshot 17-collections --ei tab 1
+FIRST=$(adb shell content query --uri content://media/external/images/media --projection _id 2>/dev/null | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | tail -1)
+if [ -n "$FIRST" ]; then
+  gshot 18-viewer-info -d "content://media/external/images/media/$FIRST" --es ui info
+fi
+# Pinch-free check of the grid: tap the first tile of the library.
+gshot 19-library-again
+adb shell input tap $((W / 6)) $((H / 3))
+sleep 5
+adb exec-out screencap -p > "$OUT/20-viewer-from-grid.png" && echo "captured 20-viewer-from-grid"
+
 mkdir -p "$OUT/dcim"; adb pull /sdcard/DCIM/Camera/. "$OUT/dcim" >/dev/null 2>&1 || true
 
 adb logcat -d -b crash > "$OUT/crash.txt" || true
-adb logcat -d -v brief 2>/dev/null | grep -E "^[EW]/" | grep -E "nosoundcamera|CameraController|CameraViewModel|CameraX|Camera2CameraImpl|AndroidRuntime|Recorder|VideoCapture|ImageCapture" | tail -150 > "$OUT/logcat.txt" || true
+adb logcat -d -v brief 2>/dev/null | grep -E "^[EW]/" | grep -E "nosoundcamera|CameraController|CameraViewModel|CameraX|Camera2CameraImpl|AndroidRuntime|Recorder|VideoCapture|ImageCapture|Gallery|Coil|ExoPlayer|MediaCodec" | tail -150 > "$OUT/logcat.txt" || true
 echo "== crashes =="; head -60 "$OUT/crash.txt"
 exit 0
