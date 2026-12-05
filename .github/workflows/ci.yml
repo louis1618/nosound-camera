@@ -35,7 +35,7 @@ jobs:
             fw="${line%%|*}"; pat="${line#*|}"
             echo "::group::$fw :: $pat"
             find "$SDK/System/Library/Frameworks/$fw.framework" \( -name '*.h' -o -name '*.swiftinterface' \) 2>/dev/null \
-              | xargs grep -n -h -E -B2 -A6 "$pat" 2>/dev/null | head -150 || true
+              | xargs grep -n -h -E -B2 -A6 "$pat" 2>/dev/null | head -300 || true
             echo "::endgroup::"
           done < .github/sdk-probe.txt
 
