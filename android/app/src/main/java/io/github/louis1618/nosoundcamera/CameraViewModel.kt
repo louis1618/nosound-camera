@@ -342,8 +342,10 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         small.recycle()
         viewModelScope.launch(Dispatchers.Main) {
             if (!portraitPreviewEnabled) return@launch
-            portraitOverlay = result?.first?.asImageBitmap()
-            portraitActive = (result?.second ?: 0f) > 0.03f
+            // Like the iPhone, depth is only applied once a person is detected.
+            val active = (result?.second ?: 0f) > PortraitProcessor.MIN_COVERAGE
+            portraitActive = active
+            portraitOverlay = if (active) result?.first?.asImageBitmap() else null
         }
     }
 

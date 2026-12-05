@@ -75,7 +75,7 @@ class PortraitProcessor {
     fun render(photo: Bitmap, aperture: Float, lighting: PortraitLighting): Bitmap {
         val small = ImageOps.scaled(photo, 512)
         val mask = segment(small, still = true)
-        if (mask == null || mask.coverage < 0.01f) {
+        if (mask == null || mask.coverage < MIN_COVERAGE) {
             if (small !== photo) small.recycle()
             mask?.alpha?.recycle()
             return photo
@@ -180,5 +180,10 @@ class PortraitProcessor {
     fun close() {
         streamSegmenter.close()
         stillSegmenter.close()
+    }
+
+    companion object {
+        /** Share of the frame a person must cover before depth is applied. */
+        const val MIN_COVERAGE = 0.03f
     }
 }
