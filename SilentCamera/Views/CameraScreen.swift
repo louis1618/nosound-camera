@@ -293,7 +293,7 @@ struct CameraScreen: View {
                                 showControls = true
                             }
                         } label: {
-                            Image(systemName: "circle.grid.2x3.fill")
+                            Image(systemName: "circle.grid.3x3.fill")
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(.white)
                                 .upright(model.orientation)
@@ -385,8 +385,8 @@ struct CameraScreen: View {
                                       set: { (v: Double) in model.setExposureBias(Float(v)) })
         let marks: [Double] = [-2, -1, 0, 1, 2]
         return RulerDial(value: binding, range: range, sensitivity: 0.012, majorMarks: marks, minorStep: 1.0 / 3,
-                         label: { (v: Double) -> String in String(format: "%+.1f", v) },
-                         markLabel: { (v: Double) -> String? in String(format: "%.0f", v) })
+                         label: { (v: Double) -> String in abs(v) < 0.05 ? "0.0" : String(format: "%+.1f", v) },
+                         markLabel: { (v: Double) -> String? in String(format: "%.0f", abs(v) < 0.05 ? 0 : v) })
     }
 
     private var nightDial: some View {
