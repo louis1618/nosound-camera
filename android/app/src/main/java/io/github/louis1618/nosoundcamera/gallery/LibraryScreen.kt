@@ -121,6 +121,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.louis1618.nosoundcamera.R
 import io.github.louis1618.nosoundcamera.ui.GlassButton
 import io.github.louis1618.nosoundcamera.ui.GlassChip
+import io.github.louis1618.nosoundcamera.ui.GlassToasts
 import io.github.louis1618.nosoundcamera.ui.GlassIconButton
 import io.github.louis1618.nosoundcamera.ui.GlassMenuItem
 import io.github.louis1618.nosoundcamera.ui.GlassOverlayHost
@@ -1059,6 +1060,13 @@ private fun SearchScreen(vm: GalleryViewModel, onClose: () -> Unit, onOpen: (Med
 
 @Composable
 private fun GalleryToastEffect(vm: GalleryViewModel) {
+    // A message from a screen that has just closed (the editor's "Saved").
+    LaunchedEffect(GlassToasts.id) {
+        GlassToasts.message?.let { msg ->
+            vm.toast = msg
+            GlassToasts.clear(GlassToasts.id)
+        }
+    }
     LaunchedEffect(vm.toast) {
         if (vm.toast != null) {
             delay(2200)

@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -23,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.lifecycleScope
 import io.github.louis1618.nosoundcamera.R
+import io.github.louis1618.nosoundcamera.ui.GlassToastHost
+import io.github.louis1618.nosoundcamera.ui.GlassToasts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,7 +72,7 @@ class EditorActivity : ComponentActivity() {
                 }.onFailure { Log.w(TAG, "load failed", it) }.isSuccess
             }
             if (!ok) {
-                Toast.makeText(this@EditorActivity, R.string.edit_load_failed, Toast.LENGTH_SHORT).show()
+                GlassToasts.show(getString(R.string.edit_load_failed))
                 finish()
             } else if (demo) {
                 val text = TextLayer(id = 1L, text = "Silent Camera", y = 0.82f, style = TextStyle.BACKGROUND)
@@ -93,6 +94,7 @@ class EditorActivity : ComponentActivity() {
             }
         }
         setContent {
+          Box(Modifier.fillMaxSize()) {
             val p = photo
             val v = video
             when {
@@ -115,6 +117,8 @@ class EditorActivity : ComponentActivity() {
                     CircularProgressIndicator(color = Color.White)
                 }
             }
+            GlassToastHost()
+          }
         }
     }
 
@@ -149,7 +153,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     private fun finishWith(result: Uri) {
-        Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
+        GlassToasts.show(getString(R.string.saved))
         setResult(RESULT_OK, Intent().setData(result))
         close()
     }
@@ -165,7 +169,7 @@ class EditorActivity : ComponentActivity() {
             saving = false
             result.onSuccess { finishWith(it) }.onFailure {
                 Log.w(TAG, "photo export failed", it)
-                Toast.makeText(this@EditorActivity, R.string.action_failed, Toast.LENGTH_SHORT).show()
+                GlassToasts.show(getString(R.string.action_failed))
             }
         }
     }
@@ -184,7 +188,7 @@ class EditorActivity : ComponentActivity() {
             } catch (e: Exception) {
                 Log.w(TAG, "video export failed", e)
                 exportProgress = null
-                Toast.makeText(this@EditorActivity, R.string.export_failed, Toast.LENGTH_SHORT).show()
+                GlassToasts.show(getString(R.string.export_failed))
             }
         }
     }

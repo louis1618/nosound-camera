@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.camera.core.ImageCapture
@@ -415,6 +416,12 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     // MARK: codes and Live Text
 
     private val reader = ViewfinderReader()
+    private var lastViewfinderTouch = 0L
+
+    /** A finger went down on the viewfinder (focus, exposure, pinch, mode swipe). */
+    fun noteViewfinderTouch() {
+        lastViewfinderTouch = SystemClock.uptimeMillis()
+    }
     private var foreground = false
     /** Codes in view (QR, barcodes); the first one gets the yellow action chip. */
     var codes by mutableStateOf<List<DetectedCode>>(emptyList()); private set
@@ -446,6 +453,9 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (liveText != null && liveTextOpen == null) liveText = null
                 continue
             }
+            // Grabbing the frame copies the preview on the main thread: not while a finger is on
+            // the viewfinder or the zoom moves, so touch and zoom never wait for it.
+            if (zoomInteracting || SystemClock.uptimeMillis() - lastViewfinderTouch < 900) continue
             val snap = runCatching { previewSnapshot?.invoke() }.getOrNull() ?: continue
             val small = withContext(Dispatchers.Default) {
                 ImageOps.scaled(snap, 720).also { if (it !== snap) snap.recycle() }

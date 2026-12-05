@@ -403,6 +403,7 @@ private fun ViewfinderGestures(vm: CameraViewModel, previewView: PreviewView, on
             .pointerInput(vm) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    vm.noteViewfinderTouch()
                     var kind: Gesture? = null
                     val decided = withTimeoutOrNull(500L) {
                         while (kind == null) {

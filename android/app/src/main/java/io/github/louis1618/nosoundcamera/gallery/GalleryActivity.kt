@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -212,7 +211,7 @@ open class GalleryActivity : ComponentActivity(), GalleryHost {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon")))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.no_viewer, Toast.LENGTH_SHORT).show()
+            vm.toast = getString(R.string.no_viewer)
         }
     }
 

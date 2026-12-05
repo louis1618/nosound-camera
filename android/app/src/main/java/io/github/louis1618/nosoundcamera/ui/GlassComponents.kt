@@ -868,3 +868,53 @@ fun GlassChip(
 @Composable
 fun SheetSpacer(height: Dp = 8.dp) = Spacer(Modifier.height(height))
 
+
+// MARK: toasts
+
+/**
+ * Short confirmations on glass, app-wide. A message posted by a screen that is closing (the
+ * editor after saving) is shown by the next [GlassToastHost] on screen.
+ */
+object GlassToasts {
+    var message by mutableStateOf<String?>(null)
+        private set
+    private var serial = 0L
+    internal var id by mutableStateOf(0L)
+        private set
+
+    fun show(text: String) {
+        message = text
+        id = ++serial
+    }
+
+    internal fun clear(shownId: Long) {
+        if (id == shownId) message = null
+    }
+}
+
+/** Draws [GlassToasts] below the status bar; put one at the root of each activity's content. */
+@Composable
+fun GlassToastHost(modifier: Modifier = Modifier) {
+    val text = GlassToasts.message
+    val id = GlassToasts.id
+    // Keeps the text while the chip fades out (a plain holder: no state write in composition).
+    val last = remember { arrayOf("") }
+    if (text != null) last[0] = text
+    androidx.compose.runtime.LaunchedEffect(id) {
+        if (text != null) {
+            kotlinx.coroutines.delay(2200)
+            GlassToasts.clear(id)
+        }
+    }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        AnimatedVisibility(
+            text != null,
+            enter = fadeIn(tween(160)) + slideInVertically(spring(dampingRatio = 0.8f, stiffness = 500f)) { -it / 2 },
+            exit = fadeOut(tween(200)),
+            modifier = Modifier.padding(top = top + 56.dp),
+        ) {
+            GlassChip(last[0])
+        }
+    }
+}
