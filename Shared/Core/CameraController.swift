@@ -274,7 +274,7 @@ final class CameraController: NSObject {
             r = R(fourThreeMax: true, minFrameRate: 30, pixelFormat: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
                   colorSpace: .P3_D65, needsDepth: !device.formats.allSatisfy { $0.supportedDepthDataFormats.isEmpty })
         case .pano:
-            r = R(fourThreeMax: true, minFrameRate: 30, pixelFormat: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, maxWidth: 1920)
+            r = R(fourThreeMax: true, minFrameRate: 30, pixelFormat: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, colorSpace: .P3_D65)
         case .video, .timelapse:
             let res = config.mode == .timelapse ? (config.videoResolution == .uhd4K ? VideoResolution.uhd4K : .hd1080) : config.videoResolution
             let fps = config.mode == .timelapse ? 30 : config.frameRate
@@ -750,6 +750,69 @@ final class CameraController: NSObject {
         }
     }
 
+    // MARK: - Recording support
+
+    /// While recording, late frames must be queued rather than dropped, and (optionally)
+    /// the virtual camera must not hop between lenses.
+    func setRecordingActive(_ active: Bool, lockLens: Bool) {
+        sessionQueue.async { [self] in
+            videoDataOutput.alwaysDiscardsLateVideoFrames = !active
+            guard let device, device.isVirtualDevice else { return }
+            lock(device) { d in
+                if active && lockLens {
+                    d.setPrimaryConstituentDeviceSwitchingBehavior(.locked, restrictedSwitchingBehaviorConditions: [])
+                } else if configuration.autoMacro || d.activePrimaryConstituentDeviceSwitchingBehavior == .locked {
+                    d.setPrimaryConstituentDeviceSwitchingBehavior(.auto, restrictedSwitchingBehaviorConditions: [])
+                }
+            }
+        }
+    }
+
+    /// Adds or removes the microphone without touching the video pipeline
+    /// (QuickTake from Photo mode starts recording sound on demand).
+    func setAudioCapture(_ enabled: Bool) {
+        sessionQueue.async { [self] in
+            guard !isSimulated, configuration.wantsAudio != enabled else { return }
+            configuration.wantsAudio = enabled
+            session.beginConfiguration()
+            configureAudio(configuration)
+            session.commitConfiguration()
+        }
+    }
+
+    /// Host-clock time comparable with video frame timestamps (zero-shutter-lag lookups).
+    var captureClockNow: CMTime {
+        CMClockGetTime(session.synchronizationClock ?? CMClockGetHostTimeClock())
+    }
+
+    /// Panorama: freeze exposure and white balance so the strips match.
+    func setExposureAndWhiteBalanceLocked(_ locked: Bool) {
+        sessionQueue.async { [self] in
+            guard let device else { return }
+            lock(device) { d in
+                if locked {
+                    if d.isExposureModeSupported(.locked) { d.exposureMode = .locked }
+                    if d.isWhiteBalanceModeSupported(.locked) { d.whiteBalanceMode = .locked }
+                } else {
+                    if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
+                    if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { d.whiteBalanceMode = .continuousAutoWhiteBalance }
+                }
+            }
+        }
+    }
+
+    func recommendedVideoSettings(codec: AVVideoCodecType) -> [String: Any]? {
+        guard !isSimulated, session.outputs.contains(videoDataOutput) else { return nil }
+        let codecs = videoDataOutput.availableVideoCodecTypesForAssetWriter(writingTo: .mov)
+        let chosen = codecs.contains(codec) ? codec : (codecs.first ?? .h264)
+        return videoDataOutput.recommendedVideoSettings(forVideoCodecType: chosen, assetWriterOutputFileType: .mov)
+    }
+
+    func recommendedAudioSettings() -> [String: Any]? {
+        guard session.outputs.contains(audioDataOutput) else { return nil }
+        return audioDataOutput.recommendedAudioSettingsForAssetWriter(writingTo: .mov) as? [String: Any]
+    }
+
     // MARK: - Utilities
 
     func lock(_ device: AVCaptureDevice, _ body: (AVCaptureDevice) -> Void) {
@@ -802,13 +865,13 @@ final class CameraController: NSObject {
 
     private func observeSessionNotifications() {
         let nc = NotificationCenter.default
-        notificationTokens.append(nc.addObserver(forName: .AVCaptureSessionWasInterrupted, object: session, queue: .main) { [weak self] _ in
+        notificationTokens.append(nc.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: .main) { [weak self] _ in
             self?.onEvent?(.interrupted(true))
         })
-        notificationTokens.append(nc.addObserver(forName: .AVCaptureSessionInterruptionEnded, object: session, queue: .main) { [weak self] _ in
+        notificationTokens.append(nc.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: .main) { [weak self] _ in
             self?.onEvent?(.interrupted(false))
         })
-        notificationTokens.append(nc.addObserver(forName: .AVCaptureSessionRuntimeError, object: session, queue: nil) { [weak self] note in
+        notificationTokens.append(nc.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { [weak self] note in
             guard let self else { return }
             let error = note.userInfo?[AVCaptureSessionErrorKey] as? AVError
             if error?.code == .mediaServicesWereReset {
@@ -817,7 +880,7 @@ final class CameraController: NSObject {
                 self.emit(.runtimeError(error?.localizedDescription ?? "Camera error"))
             }
         })
-        notificationTokens.append(nc.addObserver(forName: .AVCaptureDeviceSubjectAreaDidChange, object: nil, queue: .main) { [weak self] _ in
+        notificationTokens.append(nc.addObserver(forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self, !self.aeAfLocked else { return }
             self.focus(at: CGPoint(x: 0.5, y: 0.5), action: .reset)
             self.onEvent?(.subjectAreaChanged)

@@ -51,7 +51,6 @@ APP_INFO = {
     "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
     "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
     "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
-    "INFOPLIST_KEY_UIRequiresFullScreen": "YES",
     "INFOPLIST_KEY_UIStatusBarHidden": "YES",
     "INFOPLIST_KEY_UIStatusBarStyle": "UIStatusBarStyleLightContent",
     "INFOPLIST_KEY_UISupportedInterfaceOrientations": "UIInterfaceOrientationPortrait",
