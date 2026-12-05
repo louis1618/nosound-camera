@@ -7,8 +7,8 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -285,13 +285,19 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                 }
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.fillMaxWidth().height(44.dp)) {
-                    AnimatedVisibility(
-                        visible = !vm.isRecording && !vm.panoRunning,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier.align(Alignment.Center),
-                    ) {
-                        ModeSwitcher(vm, Modifier.width(min(w - 120.dp, 280.dp)))
+                    // Fades out while recording, like the iPhone (a plain alpha: AnimatedVisibility
+                    // would resolve to the enclosing Column's scoped overload here).
+                    val switcherAlpha by animateFloatAsState(
+                        if (!vm.isRecording && !vm.panoRunning) 1f else 0f, tween(220), label = "switcher",
+                    )
+                    if (switcherAlpha > 0.01f) {
+                        ModeSwitcher(
+                            vm,
+                            Modifier
+                                .align(Alignment.Center)
+                                .graphicsLayer { alpha = switcherAlpha }
+                                .width(min(w - 120.dp, 280.dp)),
+                        )
                     }
                     if (!vm.isRecording && !vm.panoRunning) {
                         ControlsButton(
