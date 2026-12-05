@@ -125,6 +125,7 @@ final class CameraController: NSObject {
     }
 
     private func emit(_ event: CameraEvent) {
+        if case .runtimeError(let message) = event { NSLog("SilentCamera runtime error: %@", message) }
         DispatchQueue.main.async { [weak self] in self?.onEvent?(event) }
     }
 
@@ -133,7 +134,9 @@ final class CameraController: NSObject {
     func start() {
         sessionQueue.async { [self] in
             if let simulated { simulated.start(); return }
-            if !session.isRunning { session.startRunning() }
+            // Nothing to run before the first configuration has added a camera input
+            // (and never on hardware without cameras, where the session only reports errors).
+            if !session.isRunning, !session.inputs.isEmpty { session.startRunning() }
         }
     }
 
@@ -872,7 +875,7 @@ final class CameraController: NSObject {
             self?.onEvent?(.interrupted(false))
         })
         notificationTokens.append(nc.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { [weak self] note in
-            guard let self else { return }
+            guard let self, !self.isSimulated, !self.session.inputs.isEmpty else { return }
             let error = note.userInfo?[AVCaptureSessionErrorKey] as? AVError
             if error?.code == .mediaServicesWereReset {
                 self.sessionQueue.async { if !self.session.isRunning { self.session.startRunning() } }

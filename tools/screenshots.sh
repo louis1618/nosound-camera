@@ -72,7 +72,7 @@ shot 11-cinematic -mode cinematic
 shot 12-slomo -mode slomo
 shot 13-timelapse -mode timelapse
 shot 14-settings -mode photo -ui settings
-xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "SilentCamera"' --style compact 2>/dev/null \
-  | grep -iE "fault|error|crash" | head -40 || true
+xcrun simctl spawn "$UDID" log show --last 8m --predicate 'process == "SilentCamera"' --style compact 2>/dev/null \
+  | grep -iE "runtime error|fault|crash" | grep -v 'compose failure' | head -40 || true
 rm -f "$OUT/.err"
 ls -la "$OUT"

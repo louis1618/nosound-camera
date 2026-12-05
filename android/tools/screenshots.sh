@@ -4,6 +4,18 @@
 set -u
 APK="$1"; OUT="$2"; PKG=io.github.louis1618.nosoundcamera
 mkdir -p "$OUT"
+# The emulator is slow under software rendering; keep system "isn't responding" dialogs
+# (usually the launcher's) from covering and dimming the screenshots.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put secure anr_show_background 0 || true
+adb shell input keyevent KEYCODE_HOME || true
+sleep 15
+dismiss_dialogs() {
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+  if adb shell dumpsys window windows 2>/dev/null | grep -qiE "Application Not Responding|isn't responding"; then
+    echo "dismissing ANR dialog"; adb shell input keyevent KEYCODE_ESCAPE || true
+  fi
+}
 adb install -r -g "$APK" || { echo "install failed"; exit 1; }
 adb shell pm grant $PKG android.permission.CAMERA || true
 adb shell pm grant $PKG android.permission.RECORD_AUDIO || true
@@ -17,11 +29,13 @@ shot() { # name mode ui
   else
     adb shell am start -W -n $PKG/.MainActivity --es mode "$mode" >/dev/null
   fi
-  sleep 7
+  sleep "${WAIT:-10}"
+  dismiss_dialogs
+  sleep 1
   adb exec-out screencap -p > "$OUT/$name.png" && echo "captured $name ($(stat -c%s "$OUT/$name.png") bytes)"
 }
 
-shot 01-photo photo
+WAIT=18 shot 01-photo photo
 shot 02-video video
 shot 03-portrait portrait
 shot 04-pano pano
@@ -33,18 +47,32 @@ shot 09-pro photo pro
 shot 10-exposure photo exposure
 shot 11-settings photo settings
 
-# Take one photo (tap the shutter at the bottom centre) and check that a file was written.
+# Take a photo and record a short video with the on-screen shutter (bottom centre), then
+# check that MediaStore received both.
+read -r W H < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)
+SX=$((W / 2)); SY=$((H * 91 / 100))
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es mode photo >/dev/null
+sleep 12; dismiss_dialogs
+adb shell input tap $SX $SY
+sleep 8
+adb exec-out screencap -p > "$OUT/12-after-photo.png"
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es mode video >/dev/null
+sleep 12; dismiss_dialogs
+adb shell input tap $SX $SY
+sleep 5
+adb exec-out screencap -p > "$OUT/13-recording.png"
+adb shell input tap $SX $SY
 sleep 6
-read -r W H < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)
-adb shell input tap $((W / 2)) $((H * 88 / 100))
-sleep 6
-adb exec-out screencap -p > "$OUT/12-after-capture.png"
-adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path 2>/dev/null | tail -3 > "$OUT/media.txt" || true
+adb exec-out screencap -p > "$OUT/14-after-video.png"
+{
+  echo "== images"; adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:width:height 2>&1 | tail -3
+  echo "== videos"; adb shell content query --uri content://media/external/video/media --projection _display_name:relative_path:duration 2>&1 | tail -3
+} > "$OUT/media.txt"
 cat "$OUT/media.txt"
 
 adb logcat -d -b crash > "$OUT/crash.txt" || true
-adb logcat -d -s AndroidRuntime:E CameraX:W SilentCamera:V > "$OUT/logcat.txt" || true
+adb logcat -d -v brief 2>/dev/null | grep -E "nosoundcamera|CameraX|Camera2CameraImpl|AndroidRuntime|MediaStore|Recorder" | grep -E " [EW]/" | tail -150 > "$OUT/logcat.txt" || true
 echo "== crashes =="; head -60 "$OUT/crash.txt"
 exit 0
