@@ -297,7 +297,7 @@ fun ZoomControl(vm: CameraViewModel, modifier: Modifier = Modifier) {
                     markLabel = { v -> zoomLabel(2f.pow(v), active = false) },
                     onChange = { v ->
                         hideJob?.cancel()
-                        vm.setZoom(2f.pow(v))
+                        vm.zoomTo(2f.pow(v))
                     },
                     onEnd = { scheduleHide() },
                 )
@@ -320,7 +320,7 @@ fun ZoomControl(vm: CameraViewModel, modifier: Modifier = Modifier) {
                         ) { change, dx ->
                             change.consume()
                             base = (base - dx / 220f).coerceIn(lo, hi)
-                            vm.setZoom(2f.pow(base))
+                            vm.zoomTo(2f.pow(base))
                         }
                     },
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -387,7 +387,7 @@ fun ModeSwitcher(vm: CameraViewModel, modifier: Modifier = Modifier) {
                         val steps = (-drag / itemPx).roundToInt()
                         drag = 0f
                         lastStep = 0
-                        if (steps != 0) vm.setMode(modes[(selected + steps).coerceIn(0, modes.size - 1)])
+                        if (steps != 0) vm.selectMode(modes[(selected + steps).coerceIn(0, modes.size - 1)])
                     },
                     onDragCancel = { drag = 0f },
                 ) { change, dx ->
@@ -420,7 +420,7 @@ fun ModeSwitcher(vm: CameraViewModel, modifier: Modifier = Modifier) {
                     maxLines = 1,
                     modifier = Modifier
                         .width(itemWidth)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.setMode(m) },
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.selectMode(m) },
                 )
             }
         }

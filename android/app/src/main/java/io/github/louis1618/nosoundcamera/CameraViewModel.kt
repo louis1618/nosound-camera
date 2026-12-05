@@ -382,7 +382,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // MARK: settings
 
-    fun setMode(newMode: CameraMode) {
+    fun selectMode(newMode: CameraMode) {
         if (newMode == mode || isRecording || panoRunning || countdown > 0) return
         Haptics.tick()
         mode = newMode
@@ -394,7 +394,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
     fun stepMode(delta: Int) {
         val all = CameraMode.entries
         val next = (mode.ordinal + delta).coerceIn(0, all.size - 1)
-        setMode(all[next])
+        selectMode(all[next])
     }
 
     fun flipCamera() {
@@ -405,7 +405,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         rebind()
     }
 
-    fun setZoom(ratio: Float) {
+    fun zoomTo(ratio: Float) {
         val r = ratio.coerceIn(facts.minZoom, facts.maxZoom)
         zoom = r
         controller.setZoomRatio(r)
@@ -413,7 +413,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun selectStop(stop: Float) {
         Haptics.tap()
-        setZoom(stop)
+        zoomTo(stop)
     }
 
     fun setExposure(ev: Float) {
@@ -430,7 +430,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         if (step > 0f) controller.setExposureIndex((exposureBias / step).roundToInt())
     }
 
-    fun setFlash(value: FlashSetting) {
+    fun chooseFlash(value: FlashSetting) {
         flash = value
         settings.lastFlash = value
         if (mode.isVideo) controller.setTorch(value == FlashSetting.ON && isRecording)
@@ -438,7 +438,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun cycleFlash() {
         Haptics.tap()
-        setFlash(
+        chooseFlash(
             when (flash) {
                 FlashSetting.OFF -> if (mode.isVideo) FlashSetting.ON else FlashSetting.AUTO
                 FlashSetting.AUTO -> FlashSetting.ON
@@ -458,7 +458,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         nightSetting = value
     }
 
-    fun setNightSeconds(seconds: Int) {
+    fun chooseNightSeconds(seconds: Int) {
         nightSeconds = seconds.coerceIn(0, nightSecondsAvailable)
         if (nightSeconds == 0) nightSetting = NightSetting.OFF else nightSetting = NightSetting.AUTO
     }

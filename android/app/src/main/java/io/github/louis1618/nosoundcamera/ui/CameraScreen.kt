@@ -399,7 +399,7 @@ private fun ViewfinderGestures(vm: CameraViewModel, previewView: PreviewView, on
                                 val pressed = ev.changes.filter { it.pressed }
                                 if (pressed.size >= 2) {
                                     val dist = (pressed[0].position - pressed[1].position).getDistance()
-                                    if (lastDistance > 0f && dist > 0f) vm.setZoom(vm.zoom * dist / lastDistance)
+                                    if (lastDistance > 0f && dist > 0f) vm.zoomTo(vm.zoom * dist / lastDistance)
                                     lastDistance = dist
                                     pressed.forEach { it.consume() }
                                 }

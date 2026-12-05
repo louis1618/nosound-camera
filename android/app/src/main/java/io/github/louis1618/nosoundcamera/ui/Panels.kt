@@ -216,7 +216,7 @@ fun DialPanel(vm: CameraViewModel, dial: ActiveDial, onClose: () -> Unit, modifi
                     minorStep = 1f,
                     majorMarks = (0..max.toInt()).map { it.toFloat() },
                     markLabel = { v -> if (v == 0f) offLabel else "${v.toInt()}s" },
-                    onChange = { vm.setNightSeconds(it.roundToInt()) },
+                    onChange = { vm.chooseNightSeconds(it.roundToInt()) },
                 )
             }
             ActiveDial.APERTURE -> {
