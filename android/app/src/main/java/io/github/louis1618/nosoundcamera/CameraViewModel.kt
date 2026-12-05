@@ -684,7 +684,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
         nightProgress = null
-        val liveFile = live?.let { withTimeoutOrNull(6000) { it.await() } }
+        val liveFile = live?.let { withTimeoutOrNull(LIVE_CLIP_MAX_MS + 3000) { it.await() } }
         finishAndSave(raw.bitmap, raw.rotation, s, liveFile)
     }
 
@@ -716,7 +716,7 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         } else {
             if (s.front && s.flash) withFlash(s) { captureBitmap(ic) } else captureBitmap(ic)
         }
-        val liveFile = live?.let { withTimeoutOrNull(6000) { it.await() } }
+        val liveFile = live?.let { withTimeoutOrNull(LIVE_CLIP_MAX_MS + 3000) { it.await() } }
         finishAndSave(bitmap, rotation, s, liveFile)
     }
 
@@ -813,20 +813,29 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
         if (liveRecording != null || recording != null) return null
         val file = File(app.cacheDir, "live-${System.nanoTime()}.mp4")
         val done = CompletableDeferred<File?>()
+        // Stop once ~1.5 s has actually been recorded (the stream can stall while a still is
+        // captured), with a hard cap so a stuck stream never blocks the photo.
+        var self: Recording? = null
         val rec = controller.startRecording(FileOutputOptions.Builder(file).build(), audio = true) { event ->
-            if (event is VideoRecordEvent.Finalize) {
-                liveRecording = null
-                val ok = !event.hasError() || event.error == VideoRecordEvent.Finalize.ERROR_NONE
-                if (!ok) {
-                    Log.w(TAG, "Live clip failed: error ${event.error}", event.cause)
-                    file.delete()
+            when (event) {
+                is VideoRecordEvent.Status ->
+                    if (event.recordingStats.recordedDurationNanos >= LIVE_CLIP_NANOS) self?.stop()
+                is VideoRecordEvent.Finalize -> {
+                    liveRecording = null
+                    val ok = !event.hasError() || event.error == VideoRecordEvent.Finalize.ERROR_NONE
+                    if (!ok) {
+                        Log.w(TAG, "Live clip failed: error ${event.error}", event.cause)
+                        file.delete()
+                    }
+                    done.complete(if (ok && file.exists()) file else null)
                 }
-                done.complete(if (ok && file.exists()) file else null)
+                else -> Unit
             }
         } ?: return null
+        self = rec
         liveRecording = rec
         viewModelScope.launch {
-            delay(1600)
+            delay(LIVE_CLIP_MAX_MS)
             rec.stop()
         }
         return done
@@ -1122,6 +1131,8 @@ class CameraViewModel(private val app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val TAG = "CameraViewModel"
+        private const val LIVE_CLIP_NANOS = 1_500_000_000L
+        private const val LIVE_CLIP_MAX_MS = 4000L
 
         @Suppress("unused")
         private fun Float.approx(other: Float) = abs(this - other) < 0.01f
