@@ -241,7 +241,7 @@ object VideoPipeline {
                     }
                 }
                 try {
-                    suspendCancellableCoroutine { cont ->
+                    suspendCancellableCoroutine<Unit> { cont ->
                         transformer.addListener(object : Transformer.Listener {
                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                 if (cont.isActive) cont.resume(Unit)
