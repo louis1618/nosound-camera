@@ -27,6 +27,7 @@ import io.github.louis1618.nosoundcamera.ui.GlassToasts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -38,6 +39,9 @@ class EditorActivity : ComponentActivity() {
     private var photo by mutableStateOf<Bitmap?>(null)
     private var video by mutableStateOf<VideoSource?>(null)
     private var saving by mutableStateOf(false)
+    private var savedPhoto: Uri? = null
+    private var demoPhoto by mutableStateOf<PhotoEdit?>(null)
+    private var demoMode = false
     private var exportProgress by mutableStateOf<Int?>(null)
     private var exportJob: Job? = null
 
@@ -89,7 +93,9 @@ class EditorActivity : ComponentActivity() {
                         ),
                     )
                 } else {
-                    savePhoto(uri, PhotoEdit(adjust = Adjustments(exposure = 0.2f), filter = PhotoFilter.DRAMATIC, texts = listOf(text)))
+                    // Pressed through the Save button, so its pending and success show.
+                    demoMode = true
+                    demoPhoto = PhotoEdit(adjust = Adjustments(exposure = 0.2f), filter = PhotoFilter.DRAMATIC, texts = listOf(text))
                 }
             }
         }
@@ -103,7 +109,15 @@ class EditorActivity : ComponentActivity() {
                     saving = saving,
                     onCancel = ::close,
                     onSave = { edit -> savePhoto(uri, edit) },
+                    onSaved = {
+                        lifecycleScope.launch {
+                            // (The test hook keeps the success on screen for its screenshot.)
+                            if (demoMode) delay(3000)
+                            savedPhoto?.let { finishWith(it) }
+                        }
+                    },
                     initialTool = PhotoTool.entries.firstOrNull { it.name == tool } ?: PhotoTool.ADJUST,
+                    demo = demoPhoto,
                 )
                 v != null -> VideoEditorScreen(
                     source = v,
@@ -158,19 +172,23 @@ class EditorActivity : ComponentActivity() {
         close()
     }
 
-    private fun savePhoto(uri: Uri, edit: PhotoEdit) {
-        if (saving) return
+    /**
+     * Exports the edited photo next to the original (the Save button's action: it shows Saving,
+     * then Saved, and [finishWith] runs once that has shown). Throws when the export fails.
+     */
+    private suspend fun savePhoto(uri: Uri, edit: PhotoEdit) {
         saving = true
-        lifecycleScope.launch {
-            val result = runCatching {
-                val info = withContext(Dispatchers.IO) { info(uri) }
-                PhotoRenderer.export(this@EditorActivity, uri, info.name, info.relativePath ?: DEFAULT_PATH, info.dateTaken, edit)
-            }
+        try {
+            val info = withContext(Dispatchers.IO) { info(uri) }
+            savedPhoto = PhotoRenderer.export(this@EditorActivity, uri, info.name, info.relativePath ?: DEFAULT_PATH, info.dateTaken, edit)
+        } catch (e: CancellationException) {
             saving = false
-            result.onSuccess { finishWith(it) }.onFailure {
-                Log.w(TAG, "photo export failed", it)
-                GlassToasts.show(getString(R.string.action_failed))
-            }
+            throw e
+        } catch (e: Exception) {
+            saving = false
+            Log.w(TAG, "photo export failed", e)
+            GlassToasts.show(getString(R.string.action_failed))
+            throw e
         }
     }
 

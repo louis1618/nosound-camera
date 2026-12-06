@@ -170,8 +170,7 @@ fun TopBar(vm: CameraViewModel, activeDial: ActiveDial, onDial: (ActiveDial) -> 
                     val on = vm.nightActive
                     Row(
                         Modifier
-                            .glass(capsule(), tint = if (on) CameraYellow else Color.Unspecified)
-                            .clickable { onDial(if (activeDial == ActiveDial.NIGHT) ActiveDial.NONE else ActiveDial.NIGHT) }
+                            .glassClickable(capsule(), tint = if (on) CameraYellow else Color.Unspecified) { onDial(if (activeDial == ActiveDial.NIGHT) ActiveDial.NONE else ActiveDial.NIGHT) }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -189,8 +188,7 @@ fun TopBar(vm: CameraViewModel, activeDial: ActiveDial, onDial: (ActiveDial) -> 
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .glass(capsule())
-                            .clickable { onDial(if (activeDial == ActiveDial.EXPOSURE) ActiveDial.NONE else ActiveDial.EXPOSURE) }
+                            .glassClickable(capsule()) { onDial(if (activeDial == ActiveDial.EXPOSURE) ActiveDial.NONE else ActiveDial.EXPOSURE) }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
@@ -233,8 +231,7 @@ fun TopBar(vm: CameraViewModel, activeDial: ActiveDial, onDial: (ActiveDial) -> 
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .glass(capsule())
-                    .clickable { onDial(if (activeDial == ActiveDial.APERTURE) ActiveDial.NONE else ActiveDial.APERTURE) }
+                    .glassClickable(capsule()) { onDial(if (activeDial == ActiveDial.APERTURE) ActiveDial.NONE else ActiveDial.APERTURE) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .upright(),
             )
@@ -250,8 +247,7 @@ private fun FormatBadge(text: String, onClick: () -> Unit) {
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier
-            .glass(capsule())
-            .clickable { Haptics.tap(); onClick() }
+            .glassClickable(capsule()) { Haptics.tap(); onClick() }
             .padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
@@ -649,8 +645,7 @@ fun ShutterRow(vm: CameraViewModel, onOpenLast: () -> Unit, modifier: Modifier =
                 Box(
                     Modifier
                         .size(50.dp)
-                        .glass(CircleShape)
-                        .clickable { if (vm.quickTake == QuickTake.LOCKED) vm.takePhoto() else vm.captureDuringRecording() },
+                        .glassClickable(CircleShape) { if (vm.quickTake == QuickTake.LOCKED) vm.takePhoto() else vm.captureDuringRecording() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(34.dp).background(Color.White, CircleShape))

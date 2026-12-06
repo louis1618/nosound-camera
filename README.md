@@ -6,7 +6,7 @@
 | 플랫폼 | 위치 | 기술 |
 |---|---|---|
 | iOS 27 (iPhone) | `SilentCamera/`, `Shared/`, `CaptureExtension/`, `Widgets/`, `SharedIntents/` | SwiftUI · AVFoundation · Core Image · Vision · Liquid Glass(`glassEffect`) |
-| Android 10+ (API 29+) | `android/` | Kotlin · Jetpack Compose · CameraX 1.7 / Camera2 Interop · ML Kit · Backdrop(유리 굴절·블러) |
+| Android 10+ (API 29+) | `android/` | Kotlin · Jetpack Compose · CameraX 1.7 / Camera2 Interop · ML Kit · Backdrop + AGSL(Liquid Glass UI 렌즈 포팅) |
 
 ---
 
@@ -108,7 +108,7 @@ android/app/src/main/java/io/github/louis1618/nosoundcamera/
 | 사진 앱 (보관함·모음·앨범·검색·뷰어·정보) | ✅ | 🔁 (사진 앱으로 연결) | ✅ (앱 안의 사진 앱) |
 | 사진 편집 (조정 17종·필터 13종·자르기·회전·마크업·텍스트·모자이크) | ✅ | ❌ | ✅ |
 | 비디오 편집 (트림·분할·복제·속도·볼륨·조정·필터·캔버스·텍스트) | 🔁 (사진 앱은 트림 위주) | ❌ | ✅ (Media3 Transformer로 내보내기) |
-| Liquid Glass UI · 전환 애니메이션 · 햅틱 | ✅ | ✅ (시스템 `glassEffect`) | 🔁 (배경 블러·렌즈 굴절·하이라이트로 재현) |
+| Liquid Glass UI · 전환 애니메이션 · 햅틱 | ✅ | ✅ (시스템 `glassEffect`) | 🔁 (Liquid Glass UI의 WebGL2 렌즈를 AGSL로 포팅) |
 
 ---
 
@@ -132,7 +132,10 @@ android/app/src/main/java/io/github/louis1618/nosoundcamera/
 - **녹화 중 사진**: 미리보기 해상도로 저장합니다.
 - **파노라마**: 메모리 때문에 해상도를 제한합니다(프레임 폭의 최대 6배).
 - **48MP / RAW**: Frame 엔진은 분석 스트림의 최대 해상도가 상한입니다. 대부분 12MP급입니다.
-- **Liquid Glass**: 네이티브 머티리얼이 없어 Backdrop 라이브러리로 블러, 렌즈 굴절, 하이라이트를 재현했습니다. 블러는 API 31 이상, 굴절은 API 33 이상에서만 보이고, 그 아래 버전에서는 반투명 틴트로 표시됩니다.
+- **Liquid Glass**: 네이티브 머티리얼이 없어 [Liquid Glass UI](https://liquidglass.onemorethink.dev)(React·WebGL2, MIT)의 렌즈 셰이더(`engine.ts`)를 같은 상수 그대로 AGSL로 옮겨 Backdrop 라이브러리의 효과 체인에 얹었습니다(`ui/LiquidGlass.kt`). 120단위 설계 렌즈, 베벨 높이장에서 구한 법선으로 그리는 내부 음영과 림 라이트·프레넬·코스틱, 가장자리에서 더 휘고 더 흐려지는 굴절과 색 분산, 60% 틴트, 누르면 1.08배로 부풀며 눌린 곳으로 빛이 들어오는 GLOW와 LIGHT가 모두 원본 수치를 따릅니다. 시트·알림·메뉴는 원본 GlassDialog/GlassPopup처럼 10.25px 프로스트 뒤에 굴절합니다. 셰이더는 Android 13(API 33) 이상에서 동작하고, Android 12에서는 블러와 틴트만, Android 10–11에서는 불투명 틴트로 표시됩니다.
+  - 이 라이브러리는 shadcn CLI로 설치하는 React 컴포넌트라서 Android에는 설치할 수 없습니다. 원본은 셰이더를 그대로 복사해 쓰라고 하지만 WebGL2/GLSL은 Android에서 돌지 않으므로, 수치와 식을 바꾸지 않고 AGSL로 옮겼습니다.
+  - 옮기지 않은 것: 이웃 유리와 녹아 붙는 COHESION, 주변 페이지를 림에 비추는 MIRROR, 커서 조명, 포인터를 따라 늘어나는 PULL(모두 웹 페이지 전체를 읽어야 하는 기능), 표면 프로스트의 선명한 비율(0.89 대신 1로 그림).
+  - **GlassActionButton**도 같은 방식으로 Compose에 옮겼습니다(`ui/GlassActionButton.kt`): 화살표가 떨어진 물방울로 떠 있다가, 누르면 몸체에 녹아들고(물방울 스프링 ω5/ω13), 진행 중에는 스피너, 성공하면 체크가 그려지며 유리가 한 번 부풉니다. 라벨은 글자마다 블러와 어둠 속에서 나타납니다. 사진 편집기의 저장(저장 → 저장 중 → 저장됨 ✓)과 스캔의 PDF로 저장에 쓰입니다.
 - **히스토그램, 렌즈 얼룩 감지**: 없습니다.
 - **비디오 편집 미리보기**: 색 보정은 GPU 효과(Media3)로 미리 봅니다. 기기가 효과 파이프라인을 지원하지 않으면 근사 색 행렬로 미리 보고, 내보낸 결과는 같습니다.
 - **문서 스캔 OCR**: Google Play 서비스의 텍스트 인식 모델을 씁니다. 모델이 없거나 내려받는 중이면 PDF는 이미지만으로 저장됩니다(검색 불가).
@@ -245,3 +248,4 @@ APK는 Actions 실행 결과의 `silent-camera-apk` 아티팩트에서 받을 �
 - R. O. Duda, P. E. Hart, “Use of the Hough Transformation to Detect Lines and Curves in Pictures”, CACM, 1972
 - PDF 1.4 규격(ISO 32000) — 보이지 않는 텍스트(렌더링 모드 3)와 ToUnicode CMap으로 검색 가능한 PDF 구성
 - Backdrop (Compose 유리 효과 라이브러리) — https://central.sonatype.com/artifact/io.github.kyant0/backdrop
+- Liquid Glass UI (렌즈 셰이더와 GlassActionButton의 원본, MIT) — https://liquidglass.onemorethink.dev · https://github.com/bilalgursen/liquid-glass. 눌렀을 때의 LIGHT 수치는 원본이 밝힌 대로 Glass HQ liquid-glass 0.0.2(MIT, https://github.com/Glass-HQ/liquid-glass)에서 왔습니다. 고지문은 `android/THIRD_PARTY_NOTICES.md`에 있습니다.

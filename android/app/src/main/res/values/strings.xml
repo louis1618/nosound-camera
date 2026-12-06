@@ -264,6 +264,11 @@
     <string name="save">Save</string>
     <string name="saving">Saving…</string>
     <string name="saved">Saved to Library</string>
+    <string name="save_pending">Saving</string>
+    <string name="save_done">Saved</string>
+    <string name="save_retry">Try Again</string>
+    <string name="scan_pdf_pending">Making PDF</string>
+    <string name="scan_pdf_done">PDF Saved</string>
     <string name="discard_changes">Discard Changes</string>
     <string name="discard_title">Discard your changes?</string>
     <string name="undo">Undo</string>

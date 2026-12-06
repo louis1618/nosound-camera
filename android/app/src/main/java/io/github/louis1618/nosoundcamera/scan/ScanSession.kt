@@ -91,6 +91,8 @@ class ScanSession(private val app: Application, private val scope: CoroutineScop
     var capturing by mutableStateOf(false)
     /** The save options sheet is open. */
     var showSave by mutableStateOf(false)
+    /** Test hook: each increment presses the sheet's Save as PDF button, which then keeps its success up a while. */
+    var pressPdf by mutableIntStateOf(0)
 
     /** Set by the camera: takes a picture for auto-capture. */
     var onAutoCapture: (() -> Unit)? = null

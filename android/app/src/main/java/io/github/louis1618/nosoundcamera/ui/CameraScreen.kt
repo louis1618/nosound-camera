@@ -133,8 +133,8 @@ fun CameraScreen(vm: CameraViewModel, uiArg: String?, onOpenMedia: (SavedMedia?)
                 android.util.Log.i("Scanner", "test: save sheet shown")
                 delay(5000)
                 vm.scan.saveImages()
-                vm.scan.savePdf()
-                vm.scan.clear()
+                // The PDF through the sheet's button, as a finger would press it.
+                vm.scan.pressPdf++
             }
         }
     }

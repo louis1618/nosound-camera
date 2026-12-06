@@ -264,6 +264,11 @@
     <string name="save">저장</string>
     <string name="saving">저장 중…</string>
     <string name="saved">보관함에 저장됨</string>
+    <string name="save_pending">저장 중</string>
+    <string name="save_done">저장됨</string>
+    <string name="save_retry">다시 시도</string>
+    <string name="scan_pdf_pending">PDF 만드는 중</string>
+    <string name="scan_pdf_done">PDF 저장됨</string>
     <string name="discard_changes">변경 사항 폐기</string>
     <string name="discard_title">변경 사항을 폐기하겠습니까?</string>
     <string name="undo">실행 취소</string>

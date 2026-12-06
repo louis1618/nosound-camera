@@ -123,10 +123,28 @@ if [ -n "$VID" ]; then
     sleep 3
   done
 fi
+# The glass action button (GlassAction logs each phase): count its successes so far.
+successes() { adb logcat -d -s GlassAction:I 2>/dev/null | grep -c "phase success" || true; }
+# Waits for the button to reach a phase ($1) once more than $2 times, then captures $3.
+await_phase() {
+  for i in $(seq 1 90); do
+    [ "$(adb logcat -d -s GlassAction:I 2>/dev/null | grep -c "phase $1" || true)" -gt "$2" ] && break
+    sleep 1
+  done
+  sleep "${4:-0.6}"
+  adb exec-out screencap -p > "$OUT/$3.png" && echo "captured $3"
+}
 if [ -n "$FIRST" ]; then
   adb shell am force-stop $PKG
+  PENDING=$(adb logcat -d -s GlassAction:I 2>/dev/null | grep -c "phase pending" || true)
+  DONE=$(successes)
   adb shell am start -W -n $PKG/.gallery.GalleryActivity -d "content://media/external/images/media/$FIRST" --es ui edit --ez demo true >/dev/null
-  sleep 15
+  # Before the press the droplet is apart; the hook presses Save 1.5 s after the edit shows.
+  sleep 4
+  adb exec-out screencap -p > "$OUT/25b-edit-save-idle.png" && echo "captured 25b-edit-save-idle"
+  await_phase pending "$PENDING" 25c-edit-saving 0.3
+  await_phase success "$DONE" 25d-edit-saved 0.9
+  sleep 5
 fi
 {
   echo "== images"; adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:width:height 2>/dev/null
@@ -143,6 +161,8 @@ WAIT=30 shot 28-scan-adjust scan scan-adjust
 # The hook opens the review once both sample pages are processed (slow on an emulator CPU).
 WAIT=75 shot 29-scan-review scan scan-review
 adb shell am force-stop $PKG
+PENDING_SCAN=$(adb logcat -d -s GlassAction:I 2>/dev/null | grep -c "phase pending" || true)
+DONE_SCAN=$(successes)
 adb shell am start -W -n $PKG/.MainActivity --es mode scan --es ui scan-save >/dev/null
 # The hook logs a marker once both pages are processed and the save sheet is up.
 for i in $(seq 1 60); do
@@ -151,11 +171,13 @@ for i in $(seq 1 60); do
 done
 sleep 2
 adb exec-out screencap -p > "$OUT/30-scan-save.png" && echo "captured 30-scan-save"
-for i in $(seq 1 60); do
+# Then the hook saves the pages to Photos and presses Save as PDF: pending, then success.
+await_phase pending "$PENDING_SCAN" 30b-scan-pdf-pending 0.3
+await_phase success "$DONE_SCAN" 31-scan-saved 0.9
+for i in $(seq 1 30); do
   adb shell ls "/sdcard/Documents/Silent\ Camera" 2>/dev/null | grep -q pdf && break
   sleep 3
 done
-adb exec-out screencap -p > "$OUT/31-scan-saved.png" && echo "captured 31-scan-saved"
 mkdir -p "$OUT/scans"
 adb pull "/sdcard/Documents/Silent Camera/." "$OUT/scans" >/dev/null 2>&1 || adb pull "/sdcard/Download/Silent Camera/." "$OUT/scans" >/dev/null 2>&1 || true
 adb pull /sdcard/Pictures/Scans/. "$OUT/scans" >/dev/null 2>&1 || true

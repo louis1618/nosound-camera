@@ -46,7 +46,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TouchApp
@@ -94,6 +93,12 @@ import io.github.louis1618.nosoundcamera.ui.GlassAction
 import io.github.louis1618.nosoundcamera.ui.GlassActionRole
 import io.github.louis1618.nosoundcamera.ui.GlassAlert
 import io.github.louis1618.nosoundcamera.ui.GlassButton
+import kotlinx.coroutines.delay
+import java.io.IOException
+import io.github.louis1618.nosoundcamera.ui.rememberGlassActionState
+import io.github.louis1618.nosoundcamera.ui.GlassActionSize
+import io.github.louis1618.nosoundcamera.ui.GlassActionPhase
+import io.github.louis1618.nosoundcamera.ui.GlassActionButton
 import io.github.louis1618.nosoundcamera.ui.GlassChip
 import io.github.louis1618.nosoundcamera.ui.GlassMenuItem
 import io.github.louis1618.nosoundcamera.ui.GlassSection
@@ -541,12 +546,39 @@ private fun ScanSaveSheet(session: ScanSession) {
     val scope = rememberCoroutineScope()
     var confirmDiscard by remember { mutableStateOf(false) }
     val count = session.pages.size
+    val pdf = rememberGlassActionState()
+    // Each time the sheet opens, the button starts idle (the last scan's success is not kept).
+    LaunchedEffect(session.showSave) {
+        if (session.showSave && pdf.phase == GlassActionPhase.Success) pdf.reset()
+    }
+    LaunchedEffect(session.pressPdf) {
+        if (session.pressPdf > 0) pdf.press()
+    }
     GlassSheet(
         visible = session.showSave && count > 0,
-        onDismiss = { if (!session.busy) session.showSave = false },
+        onDismiss = { if (!session.busy && pdf.phase == GlassActionPhase.Idle) session.showSave = false },
         title = stringResource(R.string.scan_save_count, count),
     ) {
-        if (session.busy) {
+        // The main action: the PDF, through the glass action button (Saving, then Saved ✓).
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
+            GlassActionButton(
+                label = stringResource(R.string.scan_save_pdf),
+                pendingLabel = stringResource(R.string.scan_pdf_pending),
+                successLabel = stringResource(R.string.scan_pdf_done),
+                errorLabel = stringResource(R.string.save_retry),
+                onAction = { session.savePdf() ?: throw IOException("PDF not saved") },
+                onSuccess = {
+                    scope.launch {
+                        if (session.pressPdf > 0) delay(4000)
+                        session.clear()
+                    }
+                },
+                state = pdf,
+                tint = CameraYellow,
+                size = GlassActionSize.Lg,
+            )
+        }
+        if (session.busy && pdf.phase == GlassActionPhase.Idle) {
             Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
                 Spacer(Modifier.width(12.dp))
@@ -554,14 +586,6 @@ private fun ScanSaveSheet(session: ScanSession) {
             }
         }
         GlassSection {
-            row {
-                GlassValueRow(stringResource(R.string.scan_save_pdf), icon = Icons.Rounded.PictureAsPdf, iconColor = IosRed, chevron = false, onClick = {
-                    if (session.busy) return@GlassValueRow
-                    scope.launch {
-                        if (session.savePdf() != null) session.clear()
-                    }
-                })
-            }
             row {
                 GlassValueRow(stringResource(R.string.scan_save_photos), icon = Icons.Rounded.Image, iconColor = IosOrange, chevron = false, onClick = {
                     if (session.busy) return@GlassValueRow

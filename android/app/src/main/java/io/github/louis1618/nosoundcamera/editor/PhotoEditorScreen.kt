@@ -3,9 +3,6 @@ package io.github.louis1618.nosoundcamera.editor
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,6 +114,8 @@ import io.github.louis1618.nosoundcamera.ui.GlassAction
 import io.github.louis1618.nosoundcamera.ui.GlassActionRole
 import io.github.louis1618.nosoundcamera.ui.GlassAlert
 import io.github.louis1618.nosoundcamera.ui.GlassButton
+import io.github.louis1618.nosoundcamera.ui.rememberGlassActionState
+import io.github.louis1618.nosoundcamera.ui.GlassActionButton
 import io.github.louis1618.nosoundcamera.ui.GlassChip
 import io.github.louis1618.nosoundcamera.ui.GlassIconButton
 import io.github.louis1618.nosoundcamera.ui.GlassOverlayHost
@@ -222,7 +221,15 @@ private val aspectLabels = listOf(null, null, null, "9:16", "16:9", "4:5", "5:4"
  * Undo/redo, hold-to-compare, and a full-resolution export that keeps the original.
  */
 @Composable
-fun PhotoEditorScreen(source: Bitmap, saving: Boolean, onCancel: () -> Unit, onSave: (PhotoEdit) -> Unit, initialTool: PhotoTool = PhotoTool.ADJUST) {
+fun PhotoEditorScreen(
+    source: Bitmap,
+    saving: Boolean,
+    onCancel: () -> Unit,
+    onSave: suspend (PhotoEdit) -> Unit,
+    onSaved: () -> Unit,
+    initialTool: PhotoTool = PhotoTool.ADJUST,
+    demo: PhotoEdit? = null,
+) {
     var edit by remember { mutableStateOf(PhotoEdit()) }
     var committed by remember { mutableStateOf(PhotoEdit()) }
     val undo = remember { mutableStateListOf<PhotoEdit>() }
@@ -242,6 +249,14 @@ fun PhotoEditorScreen(source: Bitmap, saving: Boolean, onCancel: () -> Unit, onS
     var aspect by remember { mutableStateOf<Float?>(null) }
     var autoOn by remember { mutableStateOf(false) }
     val sourceImage = remember(source) { source.asImageBitmap() }
+    val saveState = rememberGlassActionState()
+    // Test hook: a sample edit, then Save pressed as a finger would.
+    LaunchedEffect(demo) {
+        if (demo == null) return@LaunchedEffect
+        edit = demo
+        delay(1500)
+        saveState.press()
+    }
 
     // Commit to the undo history once a change settles (a slider drag is one step).
     LaunchedEffect(edit) {
@@ -374,7 +389,17 @@ fun PhotoEditorScreen(source: Bitmap, saving: Boolean, onCancel: () -> Unit, onS
                         ToolbarIcon(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.redo), enabled = redo.isNotEmpty(), onClick = ::doRedo)
                     }
                     Spacer(Modifier.weight(1f))
-                    GlassButton(stringResource(R.string.save), onClick = { flush(); onSave(edit) }, prominent = true, accent = CameraYellow, enabled = !edit.isIdentity && !saving)
+                    GlassActionButton(
+                        label = stringResource(R.string.save),
+                        pendingLabel = stringResource(R.string.save_pending),
+                        successLabel = stringResource(R.string.save_done),
+                        errorLabel = stringResource(R.string.save_retry),
+                        onAction = { flush(); onSave(edit) },
+                        onSuccess = onSaved,
+                        state = saveState,
+                        tint = CameraYellow,
+                        enabled = !edit.isIdentity,
+                    )
                 }
 
                 // MARK: tool panel + tabs
@@ -482,10 +507,9 @@ fun PhotoEditorScreen(source: Bitmap, saving: Boolean, onCancel: () -> Unit, onS
                         },
                     )
                 }
-                AnimatedVisibility(saving, enter = fadeIn(), exit = fadeOut()) {
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
-                        GlassChip(stringResource(R.string.saving))
-                    }
+                // While saving, the Save button says so itself; nothing else takes a touch.
+                if (saving) {
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
                 }
                 GlassAlert(
                     visible = confirmDiscard,
