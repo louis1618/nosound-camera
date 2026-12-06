@@ -254,7 +254,7 @@ fun PhotoEditorScreen(
     LaunchedEffect(demo) {
         if (demo == null) return@LaunchedEffect
         edit = demo
-        delay(1500)
+        delay(4000)
         saveState.press()
     }
 

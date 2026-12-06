@@ -207,7 +207,8 @@ float height(float2 p, float bevel) {
 half4 main(float2 fragCoord) {
   float2 local = (fragCoord - uOrigin) / uUnit - uCenter;
   float dist = shape(local);
-  float aa = uDevicePx * 0.75;
+  // fwidth(dist) of the original: one device px across the edge.
+  float aa = uDevicePx;
   float mask = 1.0 - smoothstep(-aa, aa, dist);
   if (mask <= 0.0) return half4(0.0);
 
